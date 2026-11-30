@@ -260,7 +260,8 @@ def seed(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
         runs += rs
     for i in range(0, len(runs), 50):
         client.batch_ingest_runs(create=runs[i : i + 50])
-    s.known_ids += [s.project_id, *(r["id"] for r in runs)]
+    # batch_ingest_runs turns each run's "id" into a UUID in place.
+    s.known_ids += [s.project_id, *(str(r["id"]) for r in runs)]
 
     this_week = [t for t in _TRACES if t[1]]
     s.failed_this_week = len(this_week)
@@ -274,7 +275,7 @@ def seed(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
     s.refund_trace_id = root_ids["Can I get a refund for order 7731?"]
 
     _wait_for_runs(
-        client, s.project, [r["id"] for r in runs if not r.get("parent_run_id")]
+        client, s.project, [str(r["id"]) for r in runs if not r.get("parent_run_id")]
     )
 
     # User ratings: two thumbs-down, the rest of the recent successes thumbs-up.
@@ -343,8 +344,8 @@ def seed(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
                 }
             )
         client.batch_ingest_runs(create=exp_runs)
-        s.known_ids += [str(exp.id), *(r["id"] for r in exp_runs)]
-        _wait_for_runs(client, name, [r["id"] for r in exp_runs])
+        s.known_ids += [str(exp.id), *(str(r["id"]) for r in exp_runs)]
+        _wait_for_runs(client, name, [str(r["id"]) for r in exp_runs])
         for r, mark in zip(exp_runs, marks):
             client.create_feedback(
                 r["id"],

@@ -1,4 +1,5 @@
 import datetime as dt
+import uuid
 from types import SimpleNamespace as NS
 from unittest.mock import MagicMock
 
@@ -9,7 +10,14 @@ from agent_evals import seed
 def _fake_client():
     client = MagicMock()
     ingested = []
-    client.batch_ingest_runs.side_effect = lambda create: ingested.extend(create)
+
+    def ingest(create):
+        # Like the SDK, which turns each run's "id" into a UUID in place.
+        for run in create:
+            run["id"] = uuid.UUID(run["id"])
+        ingested.extend(create)
+
+    client.batch_ingest_runs.side_effect = ingest
     client.list_runs.side_effect = lambda **kw: [NS(id=i) for i in range(100)]
     client.create_project.side_effect = lambda name, **kw: NS(
         id=f"proj-{name}", name=name
@@ -50,7 +58,14 @@ def test_every_seeded_run_starts_within_the_ingest_window():
     )
     assert any(r["error"] for r in older)
     slowest = max(recent, key=lambda r: r["end_time"] - r["start_time"])
-    assert slowest["id"] == s.slowest_trace_id
+    assert str(slowest["id"]) == s.slowest_trace_id
+
+
+def test_seeded_ids_are_strings_for_the_scope_guard():
+    # The scope guard compares IDs as lowercase strings.
+    client, _ = _fake_client()
+    s = seed.seed(client, "test")
+    assert all(isinstance(i, str) for i in s.known_ids)
 
 
 def test_wait_timeout_says_whether_runs_were_ingested():
