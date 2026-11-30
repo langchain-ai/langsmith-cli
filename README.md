@@ -202,6 +202,15 @@ langsmith datasets list
 
 # List experiments for a dataset
 langsmith experiments list --dataset my-eval-set
+
+# Find what broke, then check the fix worked
+langsmith investigate --project my-app
+langsmith verify --project my-app --since 2026-11-30T14:00:00Z
+
+# Turn failing runs into examples, rerun, and compare
+langsmith examples create --dataset regressions --from-run <run-id>
+langsmith experiments run --dataset regressions --name candidate -- python app.py
+langsmith experiments compare baseline candidate
 ```
 
 ## For coding agents
@@ -521,6 +530,14 @@ langsmith examples create --dataset my-dataset \
   --metadata '{"source": "manual", "version": 2}' \
   --split test
 
+# Turn runs into examples. Each example copies the run's inputs, outputs and
+# attachments and keeps the run as its source. --from-run is repeatable, and
+# --from-run - reads run IDs from stdin. --skip-duplicates skips runs whose
+# inputs already match an example in the dataset.
+langsmith examples create --dataset regressions --from-run <run-id> --skip-duplicates
+langsmith runs list --project my-app --error --jq '.[].run_id' \
+  | langsmith examples create --dataset regressions --from-run - --skip-duplicates
+
 # Delete an example
 langsmith examples delete <example-id> --yes
 ```
@@ -604,7 +621,16 @@ langsmith experiments get my-experiment-2024-01-15
 # Run your app over a dataset and record an experiment. The command after --
 # reads each example's inputs as JSON on stdin and prints outputs as JSON.
 langsmith experiments run --dataset my-eval-set --name baseline -- python app.py
+langsmith experiments run --dataset my-eval-set --name candidate --concurrency 8 -- python app.py
+
+# Compare a candidate with a baseline on the same dataset: each feedback score,
+# cost, latency p50/p99, tokens and error rate, and the examples that got worse
+langsmith experiments compare baseline candidate
 ```
+
+`experiments run` runs the command once per example, outside a shell, with the example's inputs on stdin and `LANGSMITH_EXAMPLE_ID` and `LANGSMITH_RUN_ID` in its environment. The dataset's evaluators score the runs asynchronously, so check scores later with `experiments get`. It exits non-zero only when the experiment itself can't be created, recorded or closed; examples whose command failed are counted in `error_count`.
+
+`experiments compare` treats higher scores as better and lists regressed examples as `pass_to_fail`, `score_drop` or `new_error` (`--limit`, default 20; `regression_count` is always the full count).
 
 ### `hub` — Manage agent and skill repos on the LangSmith Hub
 
@@ -758,6 +784,27 @@ every session and sends your prompts, responses, and tool output to LangSmith. Y
 email (auto-detected from `git config user.name`/`user.email`, or set via `--user`/`--email`)
 are attached to every trace as `user_name`/`user_email` metadata. Verify Claude Code with
 `tail -f ~/.claude/state/hook.log`.
+
+### `mcp proxy` — Trace an MCP server
+
+Run an MCP server through the proxy to trace each tool call, with no changes to the
+server. The client talks to the proxy over stdio; the proxy starts the server (or, with
+`--url`, forwards to a remote streamable HTTP server) and passes MCP messages through
+unchanged. Each `tools/call` becomes a tool run with its arguments and result in
+`--project` (default: `$LANGSMITH_PROJECT`, then `default`).
+
+```bash
+# Register a traced server in Claude Code (same pattern for Cursor and Codex)
+claude mcp add everything -- langsmith mcp proxy --project my-mcp -- npx -y @modelcontextprotocol/server-everything
+
+# Proxy a remote server; --header goes only to --url, never to LangSmith
+langsmith mcp proxy --project my-mcp --url https://mcp.example.com/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+`--url` must be https unless the host is localhost, and redirects to another host are
+refused. Tracing never blocks the server: without LangSmith credentials the proxy warns
+on stderr and runs the server untraced. `--header` values are command-line arguments, so
+other users on a shared machine can see them in the process list while the proxy runs.
 
 ## Filter Options
 
