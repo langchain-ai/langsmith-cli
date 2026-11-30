@@ -589,7 +589,7 @@ langsmith evaluator create-llm \
   --hub-ref my-org/relevance:latest --model-config model.json
 ```
 
-### `experiment` — Query experiment results
+### `experiment` — Run experiments and query their results
 
 List results are **paginated** — by default, only the first **20** experiments are returned (use `--limit` to change).
 
@@ -600,6 +600,10 @@ langsmith experiments list --dataset my-eval-set
 
 # Get experiment results (feedback stats, run stats)
 langsmith experiments get my-experiment-2024-01-15
+
+# Run your app over a dataset and record an experiment. The command after --
+# reads each example's inputs as JSON on stdin and prints outputs as JSON.
+langsmith experiments run --dataset my-eval-set --name baseline -- python app.py
 ```
 
 ### `hub` — Manage agent and skill repos on the LangSmith Hub
