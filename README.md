@@ -203,8 +203,9 @@ langsmith datasets list
 # List experiments for a dataset
 langsmith experiments list --dataset my-eval-set
 
-# Find what broke, then check the fix worked
+# Find what broke, replay it against your fix, then check the fix worked
 langsmith investigate --project my-app
+langsmith replay --project my-app --finding 1 -- python replay.py
 langsmith verify --project my-app --since 2026-11-30T14:00:00Z
 
 # Turn failing runs into examples, rerun, and compare
@@ -388,7 +389,7 @@ langsmith runs export llm_calls.jsonl --project my-app --run-type llm --full
 
 > **Query backend:** the CLI selects the runs query API automatically from the deployment reported by `/info` — LangSmith Cloud and self-hosted `>= 0.16` use the v2 (SmithDB) API; older self-hosted uses v1. No flag is needed. On v2, `trace list` and `trace export` select traces through `/v2/traces/query`, and `trace get`, `trace export` and `--show-hierarchy` read each trace through `/v2/traces/{trace_id}/runs`, which requires a project. `trace get` can omit `--project` / `--project-id` on both: it looks the trace's root run up by ID across the current workspace's projects and experiments that were active or created in the lookup window (last 7 days unless `--since` or `--last-n-minutes` is set; up to 1,000 of each, skipping projects whose runs you can't read), then reads the trace. Self-hosted `< 0.18.23` does that lookup through the v1 runs query. If the trace isn't found, pass the project. A few v2-only features (`trace messages`, `thread messages`) are unavailable on self-hosted `< 0.16`.
 
-### `investigate` and `verify` — Diagnose failures and check fixes
+### `investigate`, `replay` and `verify` — Diagnose failures and check fixes
 
 Workflow commands run a fixed set of reads and return one compact report, so an agent makes one call instead of chaining `traces stats`, `runs list` and `projects issues list` itself. Pass `--format json` for the machine-readable report; every suggested follow-up command is in `.next`.
 
@@ -396,9 +397,14 @@ Workflow commands run a fixed set of reads and return one compact report, so an 
 
 `verify` checks that failures stopped after a fix. `--since` is when the fix went live; failures in the window before it (`--baseline`, default `24h`) are the targets, narrowed with `--match`. Each target is `still_failing` if the error recurred, `fixed` if it did not and at least `--min-expected` (default 3) failures were expected at the baseline rate, `inconclusive` if there were too few runs to tell, or `no_traffic`. Errors that appear only after the fix are listed as `new_failures`.
 
+`replay` checks a fix before it ships. It takes the evidence traces of the window's findings (numbered as in `investigate` for the same window; `--finding` picks one) or `--trace-ids`, and runs the command after `--` once per trace, directly rather than through a shell, with the trace's root inputs as JSON on stdin and `LANGSMITH_REPLAY=1` and `LANGSMITH_REPLAY_TRACE_ID` in its environment. Exit 0 is `fixed` when the trace's root failed in production (`passes` when only a child run failed and the app recovered); a non-zero exit is `still_failing` when its last output line has the production failure's exception type or likely cause, and `fails_differently` otherwise. The verdict is `fixed`, `partially_fixed`, `not_fixed` or `not_run`; `--fail-on partially_fixed` (or `not_fixed`) exits 1 when it is that bad or worse, for CI. Replays run your app for real, so check the cases with `--dry-run` first; replayed runs are traced only to `--trace-project` (tracing is turned off for the command otherwise, so an exported `LANGSMITH_PROJECT` never receives them). `--trace-ids` can be from any time.
+
 ```bash
 langsmith investigate --project my-app
 langsmith investigate --project my-app --last-n-minutes 60 --baseline 24h --format json
+
+langsmith replay --project my-app --finding 1 --dry-run
+langsmith replay --project my-app --finding 1 -- python replay.py
 
 langsmith verify --project my-app --since 2026-11-10T14:00:00Z --match RateLimitError
 ```
