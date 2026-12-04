@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.7.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cli:** sandboxes ssh-setup adds the key instead of overwriting authorized_keys
+
+### Features
+
+* **annotation-queues:** separate Disagreed from Completed in the review sidebar and queue Overview ([2489fb3](https://github.com/langchain-ai/langsmith-cli/commit/2489fb3824a40e92d5543e437dfec1344831bdb3))
+* **authz:** switch checks to the renamed permissions [resolves ENT-2053] ([1079052](https://github.com/langchain-ai/langsmith-cli/commit/1079052bce0089e74c4101ab2299fea64afb78b6))
+* **cli:** add replay to re-run failed production traces against a fix ([553bd47](https://github.com/langchain-ai/langsmith-cli/commit/553bd47052d44f1ca9964667bad688aca829ea75))
+* **custom-apps:** generate the Go SDK for custom apps and add `langsmith apps get` ([8528f1d](https://github.com/langchain-ai/langsmith-cli/commit/8528f1d87777f23a7f15376a0ada02c40ab9c850))
+
+
+### Bug Fixes
+
+* **cli:** sandboxes ssh-setup adds the key instead of overwriting authorized_keys ([1079052](https://github.com/langchain-ai/langsmith-cli/commit/1079052bce0089e74c4101ab2299fea64afb78b6))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 8c5e9d9663b1 ([31fda41](https://github.com/langchain-ai/langsmith-cli/commit/31fda41e125511a6b71eea8e8df76f241488993f))
+* **deps:** build against langsmith-go c8d868835029 ([51df645](https://github.com/langchain-ai/langsmith-cli/commit/51df645c9a9c285af5e0b8ae63e7f20f993e2612))
+
 ## [0.6.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.5.1...v0.6.0) (2026-12-01)
 
 
