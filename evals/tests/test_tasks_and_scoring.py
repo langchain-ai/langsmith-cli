@@ -96,6 +96,14 @@ def test_metrics_counts():
     assert m["total_tokens"] == 1000 and m["cost_usd"] == 0.004
 
 
+def test_feedback_scores_fit_langsmith_limits():
+    # LangSmith rejects feedback scores above 99,999.9999; long attempts use 400k+ tokens.
+    row = scoring.metrics(_transcript("claude-haiku-5-5", 407_396), True)
+    scores = scoring.feedback_scores(row)
+    assert all(abs(v) <= 99_999.9999 for v in scores.values())
+    assert scores["total_ktokens"] == 407.4 and scores["success"] == 1
+
+
 def test_launch_criteria():
     model = "claude-opus-5-5"
     base = scoring.summarize(

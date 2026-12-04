@@ -61,6 +61,26 @@ def metrics(tr: Transcript, passed: bool) -> dict[str, Any]:
     }
 
 
+# LangSmith rejects feedback scores outside ±99,999.9999, so token counts are
+# recorded in thousands.
+_COUNT_FEEDBACK = (
+    "success",
+    "made_up_calls",
+    "failed_calls",
+    "cli_calls",
+    "help_calls",
+)
+_TOKEN_FEEDBACK = ("total_tokens", "input_tokens", "output_tokens")
+
+
+def feedback_scores(row: dict[str, Any]) -> dict[str, float]:
+    """The per-attempt metrics logged as experiment feedback, keyed by feedback key."""
+    scores: dict[str, float] = {k: row[k] for k in _COUNT_FEEDBACK}
+    for k in _TOKEN_FEEDBACK:
+        scores[k.replace("_tokens", "_ktokens")] = round(row[k] / 1000, 1)
+    return scores
+
+
 @dataclass
 class TaskSummary:
     task_id: str

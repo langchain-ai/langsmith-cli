@@ -370,20 +370,11 @@ def attempt(
         **scoring.metrics(tr, chk.passed),
     }
     if root_id is not None:
-        for key in (
-            "success",
-            "made_up_calls",
-            "failed_calls",
-            "cli_calls",
-            "help_calls",
-            "total_tokens",
-            "input_tokens",
-            "output_tokens",
-        ):
+        for key, score in scoring.feedback_scores(row).items():
             client.create_feedback(
                 root_id,
                 key=key,
-                score=row[key],
+                score=score,
                 trace_id=root_id,
                 comment=chk.detail if key == "success" else None,
                 session_id=experiment.id,
