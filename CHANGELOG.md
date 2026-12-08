@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.2](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.1...v0.7.2) (2026-12-08)
+
+
+### Features
+
+* **cli:** accept --skill to tag usage by agent skill ([af7b11b](https://github.com/langchain-ai/langsmith-cli/commit/af7b11b44a17565344816fcfbcd7fb7e627693d9))
+* **cli:** add a topic index and per-topic output to docs agents ([eb6e7a2](https://github.com/langchain-ai/langsmith-cli/commit/eb6e7a202fc0dc3db05f34288e7271741feab3ff))
+* **cli:** show traces `traces messages` skipped ([6945555](https://github.com/langchain-ai/langsmith-cli/commit/694555537822ad6f7b06c75a3c8c0a546b3c6cdf))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 8eb7234d38c6 ([e19df47](https://github.com/langchain-ai/langsmith-cli/commit/e19df479e0a8388ea9ca106706aa3147db6e8c42))
+
 ## [0.7.1](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.0...v0.7.1) (2026-12-04)
 
 
