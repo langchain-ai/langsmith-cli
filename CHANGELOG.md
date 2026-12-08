@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.1](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.0...v0.7.1) (2026-12-04)
+
+
+### Features
+
+* add Azure OpenAI as a decision-model provider ([513cdab](https://github.com/langchain-ai/langsmith-cli/commit/513cdaba391d982ca35bf80088c795b9a364d6db))
+* **sandboxes:** publish the sandbox architecture field ([9fecd6b](https://github.com/langchain-ai/langsmith-cli/commit/9fecd6bb2603a0e266eab47eabba8f46f4613cf4))
+* **sql:** stream SQL query results on request ([e08ee55](https://github.com/langchain-ai/langsmith-cli/commit/e08ee55dd3171a179377838da225ae3fa3f17b3c))
+
+
+### Bug Fixes
+
+* **annotation-queues:** restore legacy single-review completion for service accounts ([a03449d](https://github.com/langchain-ai/langsmith-cli/commit/a03449d6fcbac50ffdebb72c777a911e4125adae))
+
 ## [0.7.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.6.0...v0.7.0) (2026-12-04)
 
 
