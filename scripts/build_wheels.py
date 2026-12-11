@@ -40,9 +40,8 @@ SOURCE_URL = "https://github.com/langchain-ai/langsmith-cli"
 
 # GoReleaser platform -> wheel platform tags. Go binaries are static
 # (CGO_ENABLED=0), so the Linux wheels claim both glibc and musl. The macOS
-# tags follow Go's minimum macOS for the toolchain in go.mod: macOS 12 since
-# Go 1.25, and Go 1.26 is the last release that supports macOS 12, so raise
-# these tags when go.mod moves past 1.26.
+# tags follow Go's minimum macOS for the toolchain in go.mod: macOS 13 since
+# Go 1.27.
 PLATFORM_TAGS: dict[tuple[str, str], list[str]] = {
     ("linux", "amd64"): [
         "manylinux_2_17_x86_64",
@@ -54,8 +53,8 @@ PLATFORM_TAGS: dict[tuple[str, str], list[str]] = {
         "manylinux2014_aarch64",
         "musllinux_1_2_aarch64",
     ],
-    ("darwin", "amd64"): ["macosx_12_0_x86_64"],
-    ("darwin", "arm64"): ["macosx_12_0_arm64"],
+    ("darwin", "amd64"): ["macosx_13_0_x86_64"],
+    ("darwin", "arm64"): ["macosx_13_0_arm64"],
     ("windows", "amd64"): ["win_amd64"],
     ("windows", "arm64"): ["win_arm64"],
 }

@@ -123,8 +123,8 @@ class BuildWheelsTest(unittest.TestCase):
             sorted(w.name for w in wheels),
             sorted(
                 [
-                    "langchain_langsmith_cli-1.2.3-py3-none-macosx_12_0_x86_64.whl",
-                    "langchain_langsmith_cli-1.2.3-py3-none-macosx_12_0_arm64.whl",
+                    "langchain_langsmith_cli-1.2.3-py3-none-macosx_13_0_x86_64.whl",
+                    "langchain_langsmith_cli-1.2.3-py3-none-macosx_13_0_arm64.whl",
                     "langchain_langsmith_cli-1.2.3-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_2_aarch64.whl",
                     "langchain_langsmith_cli-1.2.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_2_x86_64.whl",
                     "langchain_langsmith_cli-1.2.3-py3-none-win_amd64.whl",
