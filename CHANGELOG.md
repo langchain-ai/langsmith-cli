@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.7.3](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.2...v0.7.3) (2026-12-11)
+
+
+### Features
+
+* **annotation-queues:** let backward item lists start from the end ([3e87456](https://github.com/langchain-ai/langsmith-cli/commit/3e8745601f02f7bd044274d74b1b8a9d3d4d0250))
+* **byoc:** accept a custom hostname for Azure data planes ([868ddb5](https://github.com/langchain-ai/langsmith-cli/commit/868ddb5944dd074063205bc803f15a90069e96b9))
+* **cli,mcp:** let agents create tracing projects ([29254b5](https://github.com/langchain-ai/langsmith-cli/commit/29254b53df39bade616fa88abee600389ccc9020))
+* **cli:** expose organization model prices in the SDKs, CLI and MCP catalog ([12c8ec7](https://github.com/langchain-ai/langsmith-cli/commit/12c8ec774c09033324cba879d499d45cd3ae20e3))
+* **cli:** expose user groups in the SDKs, CLI and MCP catalog ([874f0f0](https://github.com/langchain-ai/langsmith-cli/commit/874f0f02d9b77a89c52fe370387912b8dac08d62))
+* **cli:** hint langsmith setup when a coding agent has no LangSmith skills ([84b16b9](https://github.com/langchain-ai/langsmith-cli/commit/84b16b9740d110bf6e8ca3ddaf2c7959edf43875))
+* **cli:** page trace runs by cursor on v2 ([bf8d12c](https://github.com/langchain-ai/langsmith-cli/commit/bf8d12cf854aeba20b5891be7f39c936eddf8daf))
+* **cli:** report whether the calling agent has the LangSmith skills installed ([0fd3489](https://github.com/langchain-ai/langsmith-cli/commit/0fd3489d90a2b53a17d68afe3bfb80271c5814fc))
+* **cli:** say how to upgrade when a request hits a plan limit ([397fe97](https://github.com/langchain-ai/langsmith-cli/commit/397fe973593f611177a44f5f1c47f521c1111340))
+* **cli:** warn on renamed generated flags and v1-only run reads ([d467655](https://github.com/langchain-ai/langsmith-cli/commit/d467655986760f4c0c67f0ca82537804b36fe8a8))
+* **sessions:** add Go v2 project delete routes ([6f2771f](https://github.com/langchain-ai/langsmith-cli/commit/6f2771f9a6154e3d6611e0511cfa45eb45230d05))
+* **tracing:** allow read-only API calls from trace custom views ([80d6e26](https://github.com/langchain-ai/langsmith-cli/commit/80d6e2675c5e63865b192351d593dd8a86655652))
+
+
+### Bug Fixes
+
+* **cli:** hint at an old server when a generated command gets a 404 ([507219a](https://github.com/langchain-ai/langsmith-cli/commit/507219af300f6281d1e0e616136aac6bff627265))
+* **cli:** keep example metadata and null fields on dataset upload ([6f2771f](https://github.com/langchain-ai/langsmith-cli/commit/6f2771f9a6154e3d6611e0511cfa45eb45230d05))
+* **cli:** print [] instead of null for empty lists ([6f2771f](https://github.com/langchain-ai/langsmith-cli/commit/6f2771f9a6154e3d6611e0511cfa45eb45230d05))
+* **cli:** say what to try when trace get can't find a trace ([80d6e26](https://github.com/langchain-ai/langsmith-cli/commit/80d6e2675c5e63865b192351d593dd8a86655652))
+* **cli:** show the feedback hint after any failed command ([61c351b](https://github.com/langchain-ai/langsmith-cli/commit/61c351be2ca7e43704eb87a36d7c9e56d2169b95))
+* **cli:** use one name per command in help and generated operations ([12c8ec7](https://github.com/langchain-ai/langsmith-cli/commit/12c8ec774c09033324cba879d499d45cd3ae20e3))
+* **cli:** warn about the Jan 11 brownouts on examples create --from-run ([bf8d12c](https://github.com/langchain-ai/langsmith-cli/commit/bf8d12cf854aeba20b5891be7f39c936eddf8daf))
+
+
+### Documentation
+
+* **sql:** describe the SQL dialect for query_sql and sql query ([6f2771f](https://github.com/langchain-ai/langsmith-cli/commit/6f2771f9a6154e3d6611e0511cfa45eb45230d05))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 2714f16faecf ([4a039c0](https://github.com/langchain-ai/langsmith-cli/commit/4a039c0a1e1fd3a44c3415f40035b9638bb16a06))
+* **deps:** build against langsmith-go c1f4b3061cd9 ([3be8157](https://github.com/langchain-ai/langsmith-cli/commit/3be815740383bfb8f7f0e63da4854938ccbd7882))
+* **deps:** refresh Python SDK locks for the orjson migration ([79c3d59](https://github.com/langchain-ai/langsmith-cli/commit/79c3d5930793bcd492207afd089005de80b63484))
+
 ## [0.7.2](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.1...v0.7.2) (2026-12-08)
 
 
