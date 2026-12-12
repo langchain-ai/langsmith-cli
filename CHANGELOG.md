@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.8.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.3...v0.8.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go
+
+### Features
+
+* **annotation-queues:** expose previous_cursor on items.list pages ([a30147d](https://github.com/langchain-ai/langsmith-cli/commit/a30147d8d95ab3a99687296b3cdc4c4e73b0f0f3))
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go ([a30147d](https://github.com/langchain-ai/langsmith-cli/commit/a30147d8d95ab3a99687296b3cdc4c4e73b0f0f3))
+
+
+### Bug Fixes
+
+* **cli:** keep API nulls in explorer rows loaded after the first page ([c581f88](https://github.com/langchain-ai/langsmith-cli/commit/c581f8889226a10daa6c6881f95195f55dc5c644))
+
+
+### Refactors
+
+* **go:** apply Go 1.27 go fix modernizers to infra-owned and soft-owned code ([a0d949b](https://github.com/langchain-ai/langsmith-cli/commit/a0d949b0985136481914e201870243e368c67677))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 678f50d16d11 ([83a3e6f](https://github.com/langchain-ai/langsmith-cli/commit/83a3e6ffadefe25ef7f2a845e41683feb482bf08))
+* upgrade Go to 1.27.5 everywhere ([de87def](https://github.com/langchain-ai/langsmith-cli/commit/de87def78241922b7af2edb073f02576295d6532))
+
 ## [0.7.3](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.2...v0.7.3) (2026-12-11)
 
 
