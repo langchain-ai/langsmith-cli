@@ -2,7 +2,7 @@ module github.com/langchain-ai/langsmith-cli
 
 go 1.27.5
 
-require github.com/langchain-ai/langsmith-go v0.35.2-0.20261212164835-41c7eb119118
+require github.com/langchain-ai/langsmith-go v0.35.2-0.20261213173324-69c99b12ece0
 
 require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
@@ -72,10 +72,10 @@ require (
 	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
