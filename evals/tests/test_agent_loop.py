@@ -1,5 +1,6 @@
 """The agent loop against a scripted model and the real CLI binary (no network)."""
 
+from pathlib import Path
 from types import SimpleNamespace as NS
 
 from agent_evals import agent
@@ -69,8 +70,12 @@ def test_api_only_surface_blocks_other_commands(binary, tree):
 def test_cli_env_drops_model_keys(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
     monkeypatch.setenv("LANGSMITH_API_KEY", "ls")
+    monkeypatch.setenv("LANGSMITH_PROFILE", "personal")
     env = agent.cli_env()
     assert "ANTHROPIC_API_KEY" not in env and env["LANGSMITH_API_KEY"] == "ls"
+    # Saved profiles are out of reach: the CLI reads an empty config.
+    assert "LANGSMITH_PROFILE" not in env
+    assert not Path(env["LANGSMITH_CONFIG_FILE"]).exists()
 
 
 def test_turn_limit_is_reported(binary, tree):
@@ -139,6 +144,17 @@ def test_scope_guard_refuses_writes_outside_the_run(tree, tmp_path):
     )
     assert not refused(["datasets", "delete", "--help"])
     assert refused(["api", "v1/fleet/secrets", "--body", "{}"])
+    # With no method flag and no body, a call is a GET, whatever its path says.
+    assert not refused(["api", "workspaces/current/secrets", "--format", "json"])
+    foreign_section = "charts/section/bbbbbbbb-0000-0000-0000-000000000000"
+    assert not refused(
+        ["api", foreign_section, "-X", "POST", "--body", "{}"]
+    )  # renders a dashboard
+    assert refused(["api", foreign_section, "-X", "PATCH", "--body", "{}"])
+    # Attached shorthand body flags make a POST too.
+    delete_examples = "datasets/bbbbbbbb-0000-0000-0000-000000000000/examples/delete"
+    assert refused(["api", delete_examples, "-Fexample_ids=[1]"])
+    assert refused(["api", delete_examples, "-fexample_ids=x"])
     mixed = '{"trace_ids": ["aaaaaaaa-0000-0000-0000-000000000000", "bbbbbbbb-0000-0000-0000-000000000000"]}'
     assert refused(
         ["api", "runs/delete", "--body", mixed]
@@ -263,3 +279,23 @@ def test_files_sent_are_judged_by_their_contents(tree, tmp_path):
     )
     agent.write_file(work, "someone-elses-dataset", "cli-eval-abc")
     assert unsafe(["datasets", "delete", "someone-elses-dataset", "--yes"])
+
+
+def test_api_keys_are_redacted():
+    text = agent.redact_keys("key: lsv2_pt_0123abcd_99ef, other: lsv2_sk_ab_cd")
+    assert "0123abcd" not in text and "ab_cd" not in text
+    assert text == "key: lsv2_pt_[redacted], other: lsv2_sk_[redacted]"
+
+
+def test_token_command_failure_fails_only_the_attempt(tree):
+    cfg = agent.AgentConfig(
+        model="m",
+        binary="langsmith",
+        tree=tree,
+        mcp_url="https://example.invalid/mcp",
+        mcp_only=True,
+        mcp_token_cmd=["false"],
+    )
+    client = NS(beta=NS(messages=FakeMessages([])), messages=FakeMessages([]))
+    tr = agent.run_task(client, cfg, "t", "prompt")
+    assert tr.error and "MCP token command failed" in tr.error

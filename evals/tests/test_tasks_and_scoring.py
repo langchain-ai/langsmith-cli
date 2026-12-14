@@ -1,7 +1,14 @@
 from agent_evals import scoring
 from agent_evals.agent import Call, Transcript
 from agent_evals.seed import Seed
-from agent_evals.tasks import TASKS, final_json
+from agent_evals.tasks import (
+    TASK_SETS,
+    TASKS,
+    chart_metric,
+    chart_metrics_on_project,
+    final_json,
+    separate_charts,
+)
 
 
 def test_final_json_takes_last_outermost_object():
@@ -14,8 +21,7 @@ def test_final_json_takes_last_outermost_object():
 
 
 def test_task_set_shape():
-    ids = [t.id for t in TASKS]
-    assert len(ids) == 15 and len(set(ids)) == 15
+    assert len(TASKS) == 15  # the launch criteria are defined over 15 tasks
     seed = Seed(
         prefix="cli-eval-x",
         project="cli-eval-x-support-bot",
@@ -23,12 +29,19 @@ def test_task_set_shape():
         errors_dataset="e",
         scratch_dataset="s",
         thread_id="t",
+        latency_project="l",
+        regress_dataset="r",
     )
-    for t in TASKS:
-        prompt = t.render(seed)
-        # Every placeholder is filled in; `{ticket}` is literal prompt-template text.
-        assert not any("{" + k + "}" in prompt for k in seed.names()), t.id
-        assert t.kind in ("answer", "state")
+    for name, tasks in TASK_SETS.items():
+        ids = [t.id for t in tasks]
+        assert len(ids) == len(set(ids)), name
+        for t in tasks:
+            prompt = t.render(seed)
+            # Every placeholder is filled in; `{ticket}` is literal prompt-template text.
+            assert not any("{" + k + "}" in prompt for k in seed.names()), t.id
+            assert t.kind in ("answer", "state")
+    # Parity tasks also run with only the MCP server, so they must not assume the CLI.
+    assert not any("langsmith" in t.prompt for t in TASK_SETS["parity"])
 
 
 def _seed() -> Seed:
@@ -62,6 +75,37 @@ def test_answer_checks():
     assert not checks["slowest-trace"](
         None, s, '{"id": "abc"}'
     ).passed  # wrong key is a malformed answer
+
+
+def test_parity_answer_checks():
+    checks = {t.id: t.check for t in TASK_SETS["parity"]}
+    s = Seed(
+        prefix="p",
+        project="p-shop",
+        slow_checkout_trace_ids=["a", "b"],
+        latency_count=20,
+        latency_p50=1.0,
+        latency_p99=9.0,
+        regressed_example_ids=["e1", "e4"],
+    )
+    assert checks["filter-root-runs"](None, s, '{"run_ids": ["b", "a"]}').passed
+    assert not checks["filter-root-runs"](
+        None, s, '{"run_ids": ["a", "b", "c"]}'
+    ).passed
+    latency = checks["monitoring-latency"]
+    assert latency(
+        None, s, '{"traces": 20, "p50_seconds": 1.02, "p99_seconds": 8.6}'
+    ).passed
+    # A p99 interpolated toward the fast traces is not the seeded tail.
+    assert not latency(
+        None, s, '{"traces": 20, "p50_seconds": 1, "p99_seconds": 5}'
+    ).passed
+    assert not latency(
+        None, s, '{"traces": 22, "p50_seconds": 1, "p99_seconds": 9}'
+    ).passed
+    assert checks["regressions-between-experiments"](
+        None, s, '{"example_ids": ["e4", "e1"]}'
+    ).passed
 
 
 def _transcript(model, tokens, made_up=0, failed=0):
@@ -137,6 +181,9 @@ def test_every_repeat_is_required_for_launch():
     assert s["tasks_passed"] == 15 and s["tasks_passed_every_repeat"] == 12
     assert not s["launch"]["tasks_ok"]
     assert "t0" in scoring.markdown({model: s}, {"cli_version": "v1"}, rows + flaky)
+    # Task sets other than core have no launch criteria to report.
+    parity = scoring.markdown({model: s}, {"cli_version": "v1"}, rows, launch=False)
+    assert "need" not in parity and "15/15" in parity
 
 
 def test_baseline_only_compares_the_same_model():
@@ -149,3 +196,35 @@ def test_baseline_only_compares_the_same_model():
         {"models": opus},
     )
     assert haiku["claude-haiku-5-5"]["token_reduction_vs_baseline"] is None
+
+
+def test_chart_metrics_are_read_from_either_series_format():
+    assert chart_metric({"metric": "error_rate"}) == "error_rate"
+    assert chart_metric({"metric_definition": {"type": "count"}}) == "run_count"
+    ratio = {
+        "type": "ratio",
+        "numerator": {"type": "count", "filter": 'eq(status, "error")'},
+        "denominator": {"type": "count"},
+    }
+    assert chart_metric({"metric_definition": ratio}) == "error_rate"
+    # A count of errors alone is not the error rate, nor the trace count.
+    assert chart_metric(
+        {"metric_definition": {"type": "count", "filter": "eq(error, true)"}}
+    ) not in ("run_count", "error_rate")
+
+
+def test_dashboard_needs_each_metric_in_its_own_chart():
+    def chart(*metrics, project="p1"):
+        return {
+            "series": [
+                {"metric": m, "filters": {"session": [project]}} for m in metrics
+            ]
+        }
+
+    def passes(charts):
+        per_chart = chart_metrics_on_project(charts, "p1")
+        return separate_charts(per_chart, "run_count", "error_rate")
+
+    assert passes([chart("run_count"), chart("error_rate")])
+    assert not passes([chart("run_count", "error_rate")])
+    assert not passes([chart("run_count"), chart("error_rate", project="other")])

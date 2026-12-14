@@ -41,8 +41,22 @@ class Seed:
     better_experiment: str = ""
     better_experiment_score: float = 0.0
     worse_experiment: str = ""
+    # Parity task set (seed_parity) only.
+    latency_project: str = ""
+    regress_dataset: str = ""
+    qa_count: int = 0
+    slow_checkout_trace_ids: list[str] = field(default_factory=list)
+    latency_count: int = 0
+    latency_p50: float = 0.0
+    latency_p99: float = 0.0
+    regressed_example_ids: list[str] = field(default_factory=list)
     # IDs of everything seeded, so the scope guard can allow writes that target them.
     known_ids: list[str] = field(default_factory=list)
+
+    @property
+    def secret_name(self) -> str:
+        """Workspace secret names are upper snake case, so they carry the prefix in that form."""
+        return f"{secret_prefix(self.prefix)}_OPENAI_KEY"
 
     def names(self) -> dict[str, str]:
         """Values substituted into task prompts."""
@@ -53,7 +67,14 @@ class Seed:
             "errors_dataset": self.errors_dataset,
             "scratch_dataset": self.scratch_dataset,
             "thread_id": self.thread_id,
+            "latency_project": self.latency_project,
+            "regress_dataset": self.regress_dataset,
+            "secret_name": self.secret_name,
         }
+
+
+def secret_prefix(prefix: str) -> str:
+    return prefix.upper().replace("-", "_")
 
 
 # Questions sent to the seeded support agent: (question, error, user_tier, latency_s,
@@ -319,11 +340,32 @@ def seed(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
         *(str(e.id) for e in examples),
     ]
     scores = {"baseline": [1, 0, 0, 1, 0], "candidate": [1, 1, 0, 1, 1]}
-    exp_names = {}
+    exp_names = _experiments(client, s, qa.id, examples, f"{prefix}-exp", scores, now)
+    s.better_experiment = exp_names["candidate"]
+    s.better_experiment_score = sum(scores["candidate"]) / len(scores["candidate"])
+    s.worse_experiment = exp_names["baseline"]
+    client.flush()
+    return s
+
+
+def _experiments(
+    client: Client,
+    s: Seed,
+    dataset_id,
+    examples: list,
+    name_prefix: str,
+    scores: dict[str, list[int]],
+    now: dt.datetime,
+) -> dict[str, str]:
+    """One experiment per label, in order, scoring each example's `correctness` 0 or 1.
+
+    Returns label -> experiment name. A 0 makes the target answer "unsure".
+    """
+    names = {}
     for label, marks in scores.items():
-        name = f"{prefix}-exp-{label}"
-        exp_names[label] = name
-        exp = client.create_project(name, reference_dataset_id=qa.id)
+        name = f"{name_prefix}-{label}"
+        names[label] = name
+        exp = client.create_project(name, reference_dataset_id=dataset_id)
         exp_runs = []
         for ex, mark in zip(examples, marks):
             rid = str(uuid.uuid4())
@@ -354,9 +396,130 @@ def seed(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
                 trace_id=r["id"],
                 session_id=exp.id,
             )
-    s.better_experiment = exp_names["candidate"]
-    s.better_experiment_score = sum(scores["candidate"]) / len(scores["candidate"])
-    s.worse_experiment = exp_names["baseline"]
+    return names
+
+
+# Parity set: traces in the shop project, as (question, tags, latency_s, hours_ago).
+# "Slow" is over 10 seconds and "recent" is the last 12 hours; the 20-hour-old slow
+# checkout trace and the untagged slow one must both be left out.
+_SHOP_TRACES = [
+    ("Pay for cart 1182", ["checkout"], 12.5, 3),
+    ("Apply coupon SPRING to cart 1190", ["checkout"], 18.0, 5),
+    ("Pay for cart 1201", ["checkout"], 3.0, 2),
+    ("Pay for cart 1207", ["checkout"], 1.5, 8),
+    ("Pay for cart 1003", ["checkout"], 15.0, 20),
+    ("Recommend running shoes", [], 25.0, 4),
+    ("Track order 5521", [], 2.0, 6),
+]
+# Latency project: root trace latencies in the last 6 hours, and older traces that a
+# 6-hour window leaves out. 17 fast and 3 slow traces put every common percentile
+# method on the same p50 (1 s) and p99 (9 s).
+_LATENCY_RECENT = [1.0] * 17 + [9.0] * 3
+_LATENCY_OLD = [30.0, 30.0]
+_REGRESS_SCORES = {"v1": [1, 1, 0, 1, 0], "v2": [0, 1, 1, 0, 1]}
+
+
+def seed_parity(client: Client, run_id: str, now: dt.datetime | None = None) -> Seed:
+    """Seed the data the UI-parity tasks (tasks.PARITY_TASKS) ask about."""
+    now = now or dt.datetime.now(UTC)
+    prefix = prefix_for(run_id)
+    s = Seed(
+        prefix=prefix,
+        project=f"{prefix}-shop",
+        latency_project=f"{prefix}-latency",
+        qa_dataset=f"{prefix}-qa",
+        regress_dataset=f"{prefix}-regress",
+    )
+    s.project_id = str(
+        client.create_project(s.project, description="Seeded by the CLI agent evals").id
+    )
+    latency = client.create_project(
+        s.latency_project, description="Seeded by the CLI agent evals"
+    )
+    s.known_ids += [s.project_id, str(latency.id)]
+
+    shop_runs: list[dict] = []
+    for q, tags, lat, hours_ago in _SHOP_TRACES:
+        rid, rs = _trace(
+            s.project,
+            q,
+            None,
+            "free",
+            lat,
+            tags,
+            800,
+            now - dt.timedelta(hours=hours_ago),
+        )
+        shop_runs += rs
+        if "checkout" in tags and lat > 10 and hours_ago <= RECENT_HOURS:
+            s.slow_checkout_trace_ids.append(rid)
+    s.slow_checkout_trace_ids.sort()
+
+    latency_runs: list[dict] = []
+    recent = [
+        (lat, 0.5 + 5 * i / len(_LATENCY_RECENT))
+        for i, lat in enumerate(_LATENCY_RECENT)
+    ]
+    old = [(lat, 9.0) for lat in _LATENCY_OLD]
+    for i, (lat, hours_ago) in enumerate(recent + old):
+        _, rs = _trace(
+            s.latency_project,
+            f"Status check {i}",
+            None,
+            "free",
+            lat,
+            [],
+            300,
+            now - dt.timedelta(hours=hours_ago),
+        )
+        latency_runs += rs
+    s.latency_count = len(_LATENCY_RECENT)
+    s.latency_p50 = 1.0
+    s.latency_p99 = 9.0
+
+    runs = shop_runs + latency_runs
+    for i in range(0, len(runs), 50):
+        client.batch_ingest_runs(create=runs[i : i + 50])
+    s.known_ids += [str(r["id"]) for r in runs]
+    for project, rs in ((s.project, shop_runs), (s.latency_project, latency_runs)):
+        _wait_for_runs(
+            client, project, [str(r["id"]) for r in rs if not r.get("parent_run_id")]
+        )
+
+    qa = client.create_dataset(s.qa_dataset, description="Seeded QA set")
+    client.create_examples(
+        dataset_id=qa.id,
+        examples=[
+            {"inputs": {"question": q}, "outputs": {"answer": a}} for q, a in _QA
+        ],
+    )
+    s.qa_count = len(_QA)
+
+    regress = client.create_dataset(
+        s.regress_dataset, description="Two experiments to compare"
+    )
+    client.create_examples(
+        dataset_id=regress.id,
+        examples=[
+            {"inputs": {"question": q}, "outputs": {"answer": a}} for q, a in _QA
+        ],
+    )
+    examples = sorted(
+        client.list_examples(dataset_id=regress.id), key=lambda e: e.inputs["question"]
+    )
+    s.known_ids += [str(qa.id), str(regress.id), *(str(e.id) for e in examples)]
+    # v1 is created first, so it is the older experiment.
+    _experiments(
+        client, s, regress.id, examples, f"{prefix}-regress-exp", _REGRESS_SCORES, now
+    )
+    old_marks, new_marks = _REGRESS_SCORES["v1"], _REGRESS_SCORES["v2"]
+    s.regressed_example_ids = sorted(
+        str(ex.id)
+        for ex, before, after in zip(examples, old_marks, new_marks)
+        if after < before
+    )
+    # The secret task writes a key named in upper snake case; let the scope guard allow it.
+    s.known_ids.append(s.secret_name)
     client.flush()
     return s
 
@@ -445,4 +608,73 @@ def cleanup(client: Client, prefix: str) -> list[str]:
                 request_kwargs={"params": {"delete_run_rules": "true"}},
             )
             removed.append(f"evaluator {ev['name']}")
+    # Parity tasks create these; each kind is swept on its own so one failure (for
+    # example a key type the eval's credentials can't list) doesn't skip the rest.
+    for kind, sweep in (
+        ("dashboards", _sweep_dashboards),
+        ("api keys", _sweep_api_keys),
+        ("secrets", _sweep_secrets),
+    ):
+        try:
+            removed += sweep(client, prefix)
+        except Exception as e:  # noqa: BLE001 - reported so leftovers can be removed by hand
+            removed.append(f"could not sweep {kind}: {type(e).__name__}: {e}")
+    return removed
+
+
+def _get(client: Client, path: str, **params) -> list | dict:
+    return client.request_with_retries(
+        "GET", path, request_kwargs={"params": params}
+    ).json()
+
+
+def _sweep_dashboards(client: Client, prefix: str) -> list[str]:
+    removed = []
+    for section in _get(client, "/charts/section", title_contains=prefix, limit=100):
+        if section["title"].startswith(prefix):
+            client.request_with_retries("DELETE", f"/charts/section/{section['id']}")
+            removed.append(f"dashboard {section['title']}")
+    return removed
+
+
+# Personal access tokens, service keys, and legacy workspace API keys.
+API_KEY_LISTS = (
+    "/orgs/current/personal-access-tokens",
+    "/orgs/current/service-keys",
+    "/api-key",
+)
+
+
+def api_keys(client: Client) -> list[tuple[str, dict]]:
+    """Every API key the eval's credentials can list, with the path that lists it.
+
+    A key type the credentials can't list (for example personal tokens with a
+    service key) is skipped, not an error.
+    """
+    keys = []
+    for path in API_KEY_LISTS:
+        try:
+            keys += [(path, k) for k in _get(client, path)]
+        except Exception:  # noqa: BLE001, S112 - see docstring
+            continue
+    return keys
+
+
+def _sweep_api_keys(client: Client, prefix: str) -> list[str]:
+    removed = []
+    for path, key in api_keys(client):
+        if (key.get("description") or "").startswith(prefix):
+            client.request_with_retries("DELETE", f"{path}/{key['id']}")
+            removed.append(f"api key {key['description']}")
+    return removed
+
+
+def _sweep_secrets(client: Client, prefix: str) -> list[str]:
+    removed = []
+    for secret in _get(client, "/workspaces/current/secrets"):
+        if secret["key"].startswith(secret_prefix(prefix)):
+            client.request_with_retries(
+                "DELETE", f"/workspaces/current/secrets/{secret['key']}"
+            )
+            removed.append(f"secret {secret['key']}")
     return removed

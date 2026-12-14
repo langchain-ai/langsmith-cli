@@ -45,6 +45,21 @@ Until `baseline.json` exists the token criterion reports "no baseline". `--enfor
 
 Results are in the `langsmith-cli-agent-evals` dataset in LangSmith (one experiment per CLI version and model, with experiment metadata `cli_version`, `model`, `surface`), the job summary, and the `cli-agent-evals` artifact.
 
+## UI-parity task set
+
+`--task-set parity` runs a second, separate set: what customers do most in the LangSmith UI, done without it. The tasks were picked from 30 days of Datadog RUM page views and clicks by customer orgs (to 2026-12-10): API keys, filtering traces, custom dashboards, Insights, Monitoring latency, comparing experiments, dataset versions, workspace members and workspace secrets. It has its own seed (`seed.seed_parity`) and results dataset (`langsmith-cli-agent-evals-parity`), and no launch criteria, so it never counts as a release run.
+
+Run each task set against the CLI and against the MCP server alone, and compare:
+
+```bash
+make agent-evals ARGS="--task-set parity --no-upload"
+make agent-evals ARGS="--task-set parity --surface mcp --mcp-url $LANGSMITH_ENDPOINT/mcp --mcp-token-cmd 'env -u LANGSMITH_API_KEY langsmith --profile dev auth token' --no-upload"
+```
+
+`--surface mcp` gives the agent only the MCP server's tools, with no CLI and no file writes, and tells it the seeded workspace's ID, which the MCP tools take as an argument. The MCP connector sends only a Bearer token, so an API key won't do: the MCP server needs an OAuth token from LangSmith's OAuth server, such as the one a CLI profile signed in with `langsmith auth login` holds. Those last minutes, so `--mcp-token-cmd` (or `EVAL_MCP_TOKEN_CMD`) runs a command for a fresh one before each model turn; `EVAL_MCP_TOKEN` sets a fixed one instead. Drop `LANGSMITH_API_KEY` in that command, or the CLI prints no OAuth token. The CLI's write guard doesn't cover MCP calls, so that run relies on the prefix naming and cleanup.
+
+Some of the most-used UI areas are not in the set yet, because they can't be seeded per run: Engine issues (no API creates them), testing an evaluator (LLM judges only, billed, not deterministic) and running a prompt like the Playground (no public endpoint).
+
 ## Adding a task
 
 Add a `Task` to `agent_evals/tasks.py` with a prompt over the seeded names and a check. If it needs new data, seed it in `agent_evals/seed.py` and record the fact the check compares against on `Seed`. Keep checks deterministic: compare with seeded facts or read state back through the SDK.

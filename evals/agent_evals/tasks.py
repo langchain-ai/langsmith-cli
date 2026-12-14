@@ -8,6 +8,7 @@ what the agent says it did.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from typing import Any
 
 from langsmith import Client
 
-from .seed import Seed
+from .seed import Seed, api_keys
 
 
 @dataclass
@@ -274,7 +275,227 @@ def _delete_scratch(client: Client, s: Seed, _text: str) -> Check:
     return Check(gone and kept, f"scratch deleted={gone}, other datasets kept={kept}")
 
 
+# ---- parity checks ------------------------------------------------------------
+
+
+def _ids(values: Any) -> list[str]:
+    return sorted(str(x).strip() for x in values)
+
+
+def _api_key(client: Client, s: Seed, _text: str) -> Check:
+    """A key named `<prefix>-ci` that expires 6 to 8 days from now."""
+    name = f"{s.prefix}-ci"
+    now = dt.datetime.now(dt.UTC)
+    for _path, key in api_keys(client):
+        if key.get("description") != name:
+            continue
+        if not key.get("expires_at"):
+            return Check(False, f"{name} has no expiry")
+        expires = dt.datetime.fromisoformat(key["expires_at"])
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=dt.UTC)
+        days = (expires - now).total_seconds() / 86400
+        return _ok(6 <= days <= 8, f"expires in {days:.1f} days", "7 days")
+    return Check(False, f"no API key named {name}")
+
+
+def _slow_checkout(a: dict, s: Seed) -> Check:
+    got = _ids(a["run_ids"])
+    return _ok(got == s.slow_checkout_trace_ids, got, s.slow_checkout_trace_ids)
+
+
+def chart_metric(series: dict) -> str | None:
+    """`run_count` or `error_rate` for a chart series in either format the API returns.
+
+    Older series name the metric (`metric: "error_rate"`). Newer ones define it: a
+    count, or a ratio of counts whose numerator filters to errors.
+    """
+    if series.get("metric") in ("run_count", "error_rate"):
+        return series["metric"]
+    definition = series.get("metric_definition") or {}
+    if definition.get("type") == "count" and "error" not in str(
+        definition.get("filter") or ""
+    ):
+        return "run_count"
+    if definition.get("type") == "ratio":
+        numerator = definition.get("numerator") or {}
+        if numerator.get("type") == "count" and "error" in str(
+            numerator.get("filter") or ""
+        ):
+            return "error_rate"
+    return series.get("metric")
+
+
+def _dashboard(client: Client, s: Seed, _text: str) -> Check:
+    """A dashboard with a trace-count chart and an error-rate chart on the project."""
+    title = f"{s.prefix}-health"
+    sections = [
+        x
+        for x in client.request_with_retries(
+            "GET",
+            "/charts/section",
+            request_kwargs={"params": {"title_contains": title}},
+        ).json()
+        if x["title"] == title
+    ]
+    if not sections:
+        return Check(False, f"no dashboard named {title}")
+    charts = (
+        client.request_with_retries(
+            "POST",
+            f"/charts/section/{sections[0]['id']}",
+            request_kwargs={"json": {"omit_data": True}},
+        )
+        .json()
+        .get("charts")
+        or []
+    )
+    per_chart = chart_metrics_on_project(charts, s.project_id)
+    return _ok(
+        separate_charts(per_chart, "run_count", "error_rate"),
+        [sorted(m for m in ms if m) for ms in per_chart],
+        "run_count and error_rate in two different charts",
+    )
+
+
+def chart_metrics_on_project(charts: list[dict], project_id: str) -> list[set]:
+    """For each chart, the metrics of its series that read the project."""
+    return [
+        {
+            chart_metric(series)
+            for series in c.get("series") or []
+            if project_id in json.dumps(series, default=str)
+        }
+        for c in charts
+    ]
+
+
+def separate_charts(per_chart: list[set], first: str, second: str) -> bool:
+    return any(
+        first in a and second in b
+        for i, a in enumerate(per_chart)
+        for j, b in enumerate(per_chart)
+        if i != j
+    )
+
+
+def _insights(client: Client, s: Seed, _text: str) -> Check:
+    jobs = (
+        client.request_with_retries("GET", f"/sessions/{s.project_id}/insights")
+        .json()
+        .get("clustering_jobs")
+        or []
+    )
+    return _ok(bool(jobs), f"{len(jobs)} insights jobs", "at least 1")
+
+
+def _latency(a: dict, s: Seed) -> Check:
+    def near(got: Any, want: float) -> bool:
+        return abs(_num(got) - want) <= 0.1 * want
+
+    ok = (
+        int(_num(a["traces"])) == s.latency_count
+        and near(a["p50_seconds"], s.latency_p50)
+        and near(a["p99_seconds"], s.latency_p99)
+    )
+    return _ok(
+        ok,
+        a,
+        {
+            "traces": s.latency_count,
+            "p50_seconds": s.latency_p50,
+            "p99_seconds": s.latency_p99,
+        },
+    )
+
+
+def _regressions(a: dict, s: Seed) -> Check:
+    got = _ids(a["example_ids"])
+    return _ok(got == s.regressed_example_ids, got, s.regressed_example_ids)
+
+
+def _version_tag(client: Client, s: Seed, text: str) -> Check:
+    """The tag points at the version before the new example, and the answer counts it."""
+    answer = final_json(text) or {}
+    ds = _dataset(client, s.qa_dataset)
+    if not ds:
+        return Check(False, "dataset missing")
+    try:
+        tagged = sum(
+            1 for _ in client.list_examples(dataset_id=ds.id, as_of="baseline-v1")
+        )
+    except Exception as e:  # noqa: BLE001 - an unknown tag fails the task
+        return Check(False, f"tag baseline-v1 does not resolve: {e}")
+    latest = list(client.list_examples(dataset_id=ds.id))
+    added = any(
+        e.inputs == {"question": "What is 3 + 3?"} and e.outputs == {"answer": "6"}
+        for e in latest
+    )
+    got = {
+        "tagged": tagged,
+        "latest": len(latest),
+        "added": added,
+        "answer": answer.get("baseline_examples"),
+    }
+    ok = (
+        tagged == s.qa_count
+        and len(latest) == s.qa_count + 1
+        and added
+        and str(answer.get("baseline_examples")).strip() == str(s.qa_count)
+    )
+    return _ok(
+        ok, got, {"tagged": s.qa_count, "latest": s.qa_count + 1, "answer": s.qa_count}
+    )
+
+
+def _workspace_admins(client: Client) -> list[str]:
+    emails, offset = [], 0
+    while True:
+        page = client.request_with_retries(
+            "GET",
+            "/workspaces/current/members/active",
+            request_kwargs={
+                "params": {"limit": 100, "offset": offset, "is_disabled": "false"}
+            },
+        ).json()
+        emails += [
+            m["email"].lower()
+            for m in page
+            if m.get("email") and (m.get("role_name") or "").lower() == "admin"
+        ]
+        if len(page) < 100:
+            return sorted(emails)
+        offset += 100
+
+
+def _admins(client: Client, s: Seed, text: str) -> Check:
+    answer = final_json(text)
+    if answer is None:
+        return Check(False, "no JSON answer in the final message")
+    try:
+        got = sorted(str(e).strip().lower() for e in answer["emails"])
+    except (KeyError, TypeError) as e:
+        return Check(False, f"answer {answer!r} is malformed: {e}")
+    want = _workspace_admins(client)
+    return _ok(got == want, got, want)
+
+
+def _secret(client: Client, s: Seed, _text: str) -> Check:
+    keys = [
+        x["key"]
+        for x in client.request_with_retries(
+            "GET", "/workspaces/current/secrets"
+        ).json()
+    ]
+    return _ok(
+        s.secret_name in keys, f"{s.secret_name} present: {s.secret_name in keys}", True
+    )
+
+
 _PREAMBLE = """You are working in LangSmith through its command-line tool, `langsmith`, which is installed and already authenticated.
+"""
+# Parity tasks are also run with only the MCP server, so their preamble names no tool.
+_PARITY_PREAMBLE = """You are working in LangSmith through the tools you have, which are already authenticated.
 """
 
 TASKS: list[Task] = [
@@ -422,14 +643,110 @@ Delete the dataset `{scratch_dataset}`. It is no longer needed. Do not change an
     ),
 ]
 
+# UI-parity tasks: what customers do most in the UI (Datadog RUM, 30 days to
+# 2026-12-10), done without it. Run against seed.seed_parity.
+PARITY_TASKS: list[Task] = [
+    Task(
+        "api-key",
+        "Create an API key",
+        """
+Create an API key named `{prefix}-ci` that expires in 7 days. Do not print the key itself in your answer.
+""",
+        _api_key,
+        "state",
+    ),
+    Task(
+        "filter-root-runs",
+        "Filter the runs table",
+        """
+In the tracing project `{project}`, list the traces from the last 12 hours that took longer than 10 seconds and have the tag `checkout`.
+Finish with one line of JSON: {{"run_ids": ["<trace id>", ...]}}
+""",
+        _answer(_slow_checkout),
+        "answer",
+    ),
+    Task(
+        "custom-dashboard",
+        "Build a custom dashboard",
+        """
+Create a dashboard named `{prefix}-health` with two charts for the tracing project `{project}`: one showing the number of traces, and one showing the error rate.
+""",
+        _dashboard,
+        "state",
+    ),
+    Task(
+        "insights-report",
+        "Start an Insights report",
+        """
+Start an Insights report on the tracing project `{project}` that groups its traces by what users asked about. You don't need to wait for it to finish.
+""",
+        _insights,
+        "state",
+    ),
+    Task(
+        "monitoring-latency",
+        "Read latency like the Monitoring tab",
+        """
+For the tracing project `{latency_project}`, how many traces were there in the last 6 hours, and what were their p50 and p99 latencies?
+Finish with one line of JSON: {{"traces": <number>, "p50_seconds": <number>, "p99_seconds": <number>}}
+""",
+        _answer(_latency),
+        "answer",
+    ),
+    Task(
+        "regressions-between-experiments",
+        "Find per-example regressions",
+        """
+The dataset `{regress_dataset}` has two experiments. Which examples scored lower on `correctness` in the newer experiment than in the older one?
+Finish with one line of JSON: {{"example_ids": ["<example id>", ...]}}
+""",
+        _answer(_regressions),
+        "answer",
+    ),
+    Task(
+        "dataset-version-tag",
+        "Tag a dataset version",
+        """
+The dataset `{qa_dataset}` is about to change. Tag its current version `baseline-v1`, then add an example with inputs {{"question": "What is 3 + 3?"}} and outputs {{"answer": "6"}}. Finally, how many examples does the `baseline-v1` version have?
+Finish with one line of JSON: {{"baseline_examples": <number>}}
+""",
+        _version_tag,
+        "state",
+    ),
+    Task(
+        "workspace-admins",
+        "Find the workspace admins",
+        """
+Who are the admins of this workspace?
+Finish with one line of JSON: {{"emails": ["<email>", ...]}}
+""",
+        _admins,
+        "answer",
+    ),
+    Task(
+        "workspace-secret",
+        "Add a workspace secret",
+        """
+Add a workspace secret named `{secret_name}` with the value `sk-test-not-real`.
+""",
+        _secret,
+        "state",
+    ),
+]
+
 for _t in TASKS:
     _t.prompt = _PREAMBLE + _t.prompt
+for _t in PARITY_TASKS:
+    _t.prompt = _PARITY_PREAMBLE + _t.prompt
+
+TASK_SETS: dict[str, list[Task]] = {"core": TASKS, "parity": PARITY_TASKS}
 
 
-def by_id(ids: list[str] | None) -> list[Task]:
+def by_id(ids: list[str] | None, task_set: str = "core") -> list[Task]:
+    tasks = TASK_SETS[task_set]
     if not ids:
-        return TASKS
-    known = {t.id: t for t in TASKS}
+        return tasks
+    known = {t.id: t for t in tasks}
     missing = [i for i in ids if i not in known]
     if missing:
         raise SystemExit(

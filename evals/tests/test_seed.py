@@ -76,3 +76,38 @@ def test_wait_timeout_says_whether_runs_were_ingested():
     client.read_run.side_effect = RuntimeError("404")
     with pytest.raises(TimeoutError, match="can't be read by ID either"):
         seed._wait_for_runs(client, "p", ["run-1"], timeout_s=0)
+
+
+def test_parity_seed_facts_match_what_was_ingested():
+    now = dt.datetime.now(dt.UTC)
+    client, ingested = _fake_client()
+    s = seed.seed_parity(client, "test", now=now)
+    for run in ingested:
+        assert now - dt.timedelta(hours=23) <= run["start_time"] <= now, run["name"]
+    roots = [r for r in ingested if not r.get("parent_run_id")]
+
+    def latency(r):
+        return (r["end_time"] - r["start_time"]).total_seconds()
+
+    slow_checkout = sorted(
+        str(r["id"])
+        for r in roots
+        if r["session_name"] == s.project
+        and "checkout" in r["tags"]
+        and latency(r) > 10
+        and r["start_time"] >= now - dt.timedelta(hours=12)
+    )
+    assert slow_checkout == s.slow_checkout_trace_ids and len(slow_checkout) == 2
+    window = sorted(
+        latency(r)
+        for r in roots
+        if r["session_name"] == s.latency_project
+        and r["start_time"] >= now - dt.timedelta(hours=6)
+    )
+    assert len(window) == s.latency_count
+    # Nearest-rank and interpolated percentiles agree on these values.
+    for q, want in ((0.5, s.latency_p50), (0.99, s.latency_p99)):
+        pos = q * (len(window) - 1)
+        assert window[int(pos)] == window[min(int(pos) + 1, len(window) - 1)] == want
+    assert len(s.regressed_example_ids) == 2
+    assert s.secret_name in s.known_ids and s.secret_name.startswith("CLI_EVAL_TEST")

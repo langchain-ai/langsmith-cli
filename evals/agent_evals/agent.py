@@ -36,6 +36,11 @@ SYSTEM = (
     "Work step by step, verify your results, and do not change anything the task does not ask for."
 )
 API_ONLY_NOTE = " For this run you may only use `langsmith api`, which makes raw authenticated requests to the LangSmith REST API."
+MCP_ONLY_SYSTEM = (
+    "You are a coding agent. Your tools are those of the LangSmith MCP server, already authenticated. "
+    "There is no shell, command-line tool or file system. "
+    "Work step by step, verify your results, and do not change anything the task does not ask for."
+)
 TOOL = {
     "name": "langsmith",
     "description": (
@@ -134,6 +139,13 @@ class AgentConfig:
     skills_dir: str | None = None
     mcp_url: str | None = None
     mcp_token: str | None = None
+    # Only the MCP server's tools: no CLI and no file writes.
+    mcp_only: bool = False
+    # Run before each model turn to get a fresh MCP token (OAuth tokens outlive
+    # only a few minutes of a run); its last output line is the token.
+    mcp_token_cmd: list[str] | None = None
+    # The seeded workspace: MCP tools take it as an argument.
+    mcp_workspace_id: str | None = None
 
 
 def cli_env() -> dict[str, str]:
@@ -145,7 +157,14 @@ def cli_env() -> dict[str, str]:
     }
     env["NO_COLOR"] = "1"
     env.pop("LANGSMITH_PROJECT", None)  # tasks name their project explicitly
+    # The CLI under test sees only the run's credentials, never the operator's saved
+    # profiles: a missing config file reads as an empty one.
+    env.pop("LANGSMITH_PROFILE", None)
+    env["LANGSMITH_CONFIG_FILE"] = _NO_CONFIG
     return env
+
+
+_NO_CONFIG = str(Path(tempfile.mkdtemp(prefix="cli-eval-config-")) / "config.json")
 
 
 _WRITE_WORD = re.compile(
@@ -179,6 +198,18 @@ def _api_path(args: list[str]) -> str:
     return ""
 
 
+def _has_body(args: list[str]) -> bool:
+    """Whether a `langsmith api` call sends a body, which makes it a POST by default.
+
+    `-F` and `-f` are shorthands, so their value can be attached (`-Fkey=v`).
+    """
+    return any(
+        a.split("=", 1)[0] in _API_BODY_FLAGS
+        or (a[:2] in ("-F", "-f") and len(a) > 2 and not a.startswith("--"))
+        for a in args
+    )
+
+
 def is_write(chk: surface.CallCheck, args: list[str]) -> bool:
     """Whether a call deletes or changes existing resources (creating new ones is fine).
 
@@ -188,6 +219,9 @@ def is_write(chk: surface.CallCheck, args: list[str]) -> bool:
     words = chk.command.split(" ")
     if words[0] == "api":
         method = _method(args)
+        # Like _creates: with no method flag, a call with no body is a GET.
+        if method is None and not _has_body(args):
+            method = "GET"
         if method in ("DELETE", "PATCH", "PUT"):
             return True
         if method == "GET":
@@ -216,7 +250,9 @@ def _created_id(stdout: str) -> list[str]:
 
 
 _READ_PATH = re.compile(
-    r"query|search|stats|group|aggregate|count|filter|export|compare|preview|diff",
+    r"query|search|stats|group|aggregate|count|filter|export|compare|preview|diff"
+    # POST charts/section/<id> renders a dashboard's charts with data.
+    r"|charts/section/[0-9a-f-]{36}/?$",
     re.IGNORECASE,
 )
 
@@ -238,9 +274,7 @@ def _creates(chk: surface.CallCheck, args: list[str]) -> bool:
     words = chk.command.split(" ")
     if words[0] == "api":
         method = _method(args)
-        posts = (method or "").upper() == "POST" or (
-            method is None and any(a.split("=", 1)[0] in _API_BODY_FLAGS for a in args)
-        )
+        posts = (method or "").upper() == "POST" or (method is None and _has_body(args))
         return posts and not _READ_PATH.search(_api_path(args).split("?", 1)[0])
     return any(w.startswith("create") or w in ("push", "upload") for w in words)
 
@@ -532,19 +566,36 @@ def run_cli(
         or (code != 0 and (chk.unknown_flags or _UNKNOWN.search(err)))
     )
     call = Call(
-        args, code, ms, len(out), err[:500], chk.command, made_up, unknown, chk.is_help
+        args,
+        code,
+        ms,
+        len(out),
+        redact_keys(err)[:500],
+        chk.command,
+        made_up,
+        unknown,
+        chk.is_help,
     )
     if scope is not None and code == 0 and _creates(chk, args):
         # What the agent creates in this task is its own to change or delete. Only the
         # created object's own ID counts: a POST query returns other resources' IDs too.
         scope.extend(_created_id(out))
-    text = f"exit code: {code}\nstdout:\n{out}\nstderr:\n{err}"
+    # A key the agent creates never reaches the model or the recorded transcript.
+    text = redact_keys(f"exit code: {code}\nstdout:\n{out}\nstderr:\n{err}")
     if len(text) > MAX_TOOL_OUTPUT:
         text = (
             text[:MAX_TOOL_OUTPUT]
             + f"\n[output truncated: {len(text) - MAX_TOOL_OUTPUT} more characters]"
         )
     return text, code != 0, call
+
+
+_API_KEY = re.compile(r"\b(lsv2_[a-z]+_)[A-Za-z0-9_]+")
+
+
+def redact_keys(text: str) -> str:
+    """Replace LangSmith API keys with their prefix, so a key is never shown or stored."""
+    return _API_KEY.sub(r"\1[redacted]", text)
 
 
 def write_file(workdir: str, path: Any, content: Any) -> tuple[str, bool]:
@@ -573,6 +624,15 @@ def load_skills(skills_dir: str) -> dict[str, tuple[str, str]]:
     return skills
 
 
+def mcp_token(cmd: list[str]) -> str:
+    out = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=60, check=True
+    ).stdout.strip()
+    if not out:
+        raise RuntimeError(f"{cmd[0]} printed no MCP token")
+    return out.splitlines()[-1].strip()
+
+
 def run_task(
     client: anthropic.Anthropic,
     cfg: AgentConfig,
@@ -581,8 +641,14 @@ def run_task(
     scope: list[str] | None = None,
 ) -> Transcript:
     tr = Transcript(task_id=task_id, model=cfg.model)
-    system = SYSTEM + (API_ONLY_NOTE if cfg.api_only else "")
-    tools: list[dict[str, Any]] = [TOOL, WRITE_TOOL]
+    if cfg.mcp_only and not cfg.mcp_url:
+        raise ValueError("mcp_only needs mcp_url")
+    system = (
+        MCP_ONLY_SYSTEM
+        if cfg.mcp_only
+        else SYSTEM + (API_ONLY_NOTE if cfg.api_only else "")
+    )
+    tools: list[dict[str, Any]] = [] if cfg.mcp_only else [TOOL, WRITE_TOOL]
     # Each attempt gets an empty directory: the CLI runs in it, and every file a call
     # names must resolve inside it.
     workdir = tempfile.mkdtemp(prefix="cli-eval-work-")
@@ -593,10 +659,16 @@ def run_task(
         )
         tools.append(SKILL_TOOL)
     extra: dict[str, Any] = {}
+    server: dict[str, Any] = {}
     if cfg.mcp_url:
         server = {"type": "url", "url": cfg.mcp_url, "name": "langsmith"}
         if cfg.mcp_token:
             server["authorization_token"] = cfg.mcp_token
+        if cfg.mcp_workspace_id:
+            system += (
+                f"\n\nThe LangSmith workspace to work in has ID `{cfg.mcp_workspace_id}`; "
+                "pass it wherever an MCP tool asks for a workspace."
+            )
         tools.append({"type": "mcp_toolset", "mcp_server_name": "langsmith"})
         extra = {"mcp_servers": [server], "betas": ["mcp-client-2025-11-20"]}
     create = client.beta.messages.create if cfg.mcp_url else client.messages.create
@@ -606,6 +678,8 @@ def run_task(
     try:
         for turn in range(1, cfg.max_turns + 1):
             tr.turns = turn
+            if cfg.mcp_token_cmd and server:
+                server["authorization_token"] = mcp_token(cfg.mcp_token_cmd)
             resp = create(
                 model=cfg.model,
                 max_tokens=16000,
@@ -673,6 +747,9 @@ def run_task(
             tr.error = f"stopped after {cfg.max_turns} turns"
     except anthropic.APIError as e:  # recorded, not raised, so the task is still scored
         tr.error = f"{type(e).__name__}: {e}"
+    except (subprocess.SubprocessError, OSError, RuntimeError) as e:
+        # A token command that fails mid-run fails this attempt, not the whole run.
+        tr.error = f"MCP token command failed: {type(e).__name__}: {e}"
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     tr.wall_s = round(time.time() - start, 1)

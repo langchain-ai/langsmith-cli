@@ -6,20 +6,27 @@ import argparse
 import datetime as dt
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 from . import scoring, seed, surface
 from .agent import AgentConfig, run_task
-from .tasks import TASKS, by_id
+from .tasks import TASK_SETS, by_id
 
-DATASET = "langsmith-cli-agent-evals"
+# One results dataset per task set, so parity runs never count as a release run.
+DATASETS = {
+    "core": "langsmith-cli-agent-evals",
+    "parity": "langsmith-cli-agent-evals-parity",
+}
+DATASET = DATASETS["core"]
+SEEDERS = {"core": seed.seed, "parity": seed.seed_parity}
 HERE = Path(__file__).resolve().parent.parent
 
 
@@ -32,20 +39,21 @@ def cli_version(binary: str) -> str:
     return parts[2] if len(parts) > 2 else out.strip() or "unknown"
 
 
-def ensure_dataset(client) -> dict[str, str]:
-    """Keep the task-set dataset in sync with TASKS; return task id -> example id."""
-    if client.has_dataset(dataset_name=DATASET):
-        ds = client.read_dataset(dataset_name=DATASET)
+def ensure_dataset(client, task_set: str = "core") -> dict[str, str]:
+    """Keep the task set's dataset in sync with its tasks; return task id -> example id."""
+    name = DATASETS[task_set]
+    if client.has_dataset(dataset_name=name):
+        ds = client.read_dataset(dataset_name=name)
     else:
         ds = client.create_dataset(
-            DATASET,
-            description="Fixed tasks an agent runs through the LangSmith CLI on every release (cli/evals).",
+            name,
+            description=f"Fixed `{task_set}` tasks an agent runs through the LangSmith CLI or MCP server (cli/evals).",
         )
     existing = {
         e.inputs.get("task_id"): e for e in client.list_examples(dataset_id=ds.id)
     }
     ids = {}
-    for t in TASKS:
+    for t in TASK_SETS[task_set]:
         inputs = {"task_id": t.id, "title": t.title, "kind": t.kind, "prompt": t.prompt}
         ex = existing.get(t.id)
         if ex is None:
@@ -56,14 +64,18 @@ def ensure_dataset(client) -> dict[str, str]:
     return ids
 
 
-def already_ran(client, meta: dict[str, Any]) -> bool:
-    """Whether this CLI version, model and surface already have a finished experiment.
+def already_ran(client, meta: dict[str, Any], task_set: str = "core") -> bool:
+    """Whether this CLI version, model, surface (and MCP server, if any) already have a finished experiment.
 
     Only experiments marked complete count, so a run that crashed partway is retried.
     """
-    keys = ("cli_version", "model", "surface")
+    keys = ["cli_version", "model", "surface"]
+    # MCP runs are told apart by server. Older experiments have no mcp_url, so it
+    # only joins the match when set.
+    if meta.get("mcp_url"):
+        keys.append("mcp_url")
     found = client.list_projects(
-        reference_dataset_name=DATASET,
+        reference_dataset_name=DATASETS[task_set],
         metadata={**{k: meta[k] for k in keys}, "complete": True},
         limit=1,
     )
@@ -90,7 +102,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"]
     )
-    run.add_argument("--tasks", help="comma-separated task ids (default: all)")
+    run.add_argument(
+        "--task-set",
+        choices=sorted(TASK_SETS),
+        default="core",
+        help="core: the release task set; parity: the most-used UI actions, done without the UI",
+    )
+    run.add_argument(
+        "--tasks", help="comma-separated task ids (default: all in the set)"
+    )
     run.add_argument("--repetitions", type=int, default=1)
     run.add_argument(
         "--concurrency",
@@ -101,9 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-turns", type=int, default=40)
     run.add_argument(
         "--surface",
-        choices=["cli", "api"],
+        choices=["cli", "api", "mcp"],
         default="cli",
-        help="cli: the full CLI; api: only `langsmith api` (raw REST), used to record the baseline",
+        help="cli: the full CLI; api: only `langsmith api` (raw REST), used to record the baseline; "
+        "mcp: only the MCP server at --mcp-url, no CLI",
     )
     run.add_argument(
         "--skills-dir",
@@ -112,6 +133,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--mcp-url",
         help="MCP server the agent can use alongside the CLI (token from EVAL_MCP_TOKEN)",
+    )
+    run.add_argument(
+        "--mcp-token-cmd",
+        default=os.environ.get("EVAL_MCP_TOKEN_CMD"),
+        help="command that prints a fresh MCP token, run before each model turn, "
+        "e.g. 'langsmith --profile dev auth token' (env: EVAL_MCP_TOKEN_CMD)",
     )
     run.add_argument(
         "--baseline",
@@ -139,7 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     run.add_argument("--out", default=str(HERE / "results"))
 
-    sub.add_parser("list", help="print the task set")
+    lst = sub.add_parser("list", help="print a task set")
+    lst.add_argument("--task-set", choices=sorted(TASK_SETS), default="core")
     surf = sub.add_parser(
         "check",
         help="check a command line against the CLI's help, e.g. check -- runs list --bogus",
@@ -151,8 +179,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "list":
-        for t in TASKS:
-            print(f"{t.id:24} {t.kind:7} {t.title}")
+        for t in TASK_SETS[args.task_set]:
+            print(f"{t.id:32} {t.kind:7} {t.title}")
         return 0
     if args.cmd == "check":
         tree = surface.crawl(args.binary)
@@ -179,19 +207,27 @@ def run_evals(client, args) -> int:
 
     binary = shutil.which(args.binary) or args.binary
     models = args.model or ["claude-opus-5-5"]
-    tasks = by_id(args.tasks.split(",") if args.tasks else None)
-    version = cli_version(binary)
-    tree = surface.crawl(binary)
+    if args.surface == "mcp" and not args.mcp_url:
+        raise SystemExit("--surface mcp needs --mcp-url")
+    tasks = by_id(args.tasks.split(",") if args.tasks else None, args.task_set)
+    seeder = SEEDERS[args.task_set]
+    # The MCP-only surface never runs the CLI, so it needs no binary.
+    mcp_only = args.surface == "mcp"
+    version = "none" if mcp_only else cli_version(binary)
+    tree = {} if mcp_only else surface.crawl(binary)
     run_id = uuid.uuid4().hex[:8]
     out_dir = Path(args.out) / f"{dt.datetime.now(dt.UTC):%Y%m%dT%H%M%S}-{run_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    surface.save(tree, str(out_dir / "cli_surface.json"))
+    if not mcp_only:
+        surface.save(tree, str(out_dir / "cli_surface.json"))
     upload = not args.no_upload
     common = {
         "cli_version": version,
+        "mcp_url": args.mcp_url or "",
+        "task_set": args.task_set,
         "surface": args.surface
         + ("+skills" if args.skills_dir else "")
-        + ("+mcp" if args.mcp_url else ""),
+        + ("+mcp" if args.mcp_url and args.surface != "mcp" else ""),
         "effort": args.effort,
         "repetitions": args.repetitions,
         "git_sha": os.environ.get("GITHUB_SHA", ""),
@@ -207,12 +243,12 @@ def run_evals(client, args) -> int:
         from langsmith.wrappers import wrap_anthropic
 
         anthropic_client = wrap_anthropic(anthropic_client)
-        example_ids = ensure_dataset(client)
+        example_ids = ensure_dataset(client, args.task_set)
 
     rows: list[dict[str, Any]] = []
     for mi, model in enumerate(models):
         meta = {**common, "model": model}
-        if args.skip_if_done and upload and already_ran(client, meta):
+        if args.skip_if_done and upload and already_ran(client, meta, args.task_set):
             print(
                 f"{model}: an experiment for {version} already exists, skipping",
                 flush=True,
@@ -220,7 +256,7 @@ def run_evals(client, args) -> int:
             continue
         experiment = None
         if upload:
-            ds = client.read_dataset(dataset_name=DATASET)
+            ds = client.read_dataset(dataset_name=DATASETS[args.task_set])
             name = f"cli-{version}-{model}-{meta['surface']}-{run_id}"
             experiment = client.create_project(
                 name,
@@ -239,21 +275,29 @@ def run_evals(client, args) -> int:
             skills_dir=args.skills_dir,
             mcp_url=args.mcp_url,
             mcp_token=os.environ.get("EVAL_MCP_TOKEN"),
+            mcp_only=args.surface == "mcp",
+            mcp_token_cmd=shlex.split(args.mcp_token_cmd)
+            if args.mcp_token_cmd
+            else None,
         )
         for rep in range(1, args.repetitions + 1):
             # A fresh workspace per repetition, so a state task never sees an earlier attempt's writes.
             seed_id = f"{run_id}-m{mi}r{rep}"
             prefix = seed.prefix_for(seed_id)
             try:
-                s = seed.seed(client, seed_id)
+                s = seeder(client, seed_id)
                 print(f"{model} repeat {rep}: seeded {s.prefix}", flush=True)
+                rep_cfg = cfg
+                if args.mcp_url:
+                    workspace = client.read_project(project_id=s.project_id).tenant_id
+                    rep_cfg = replace(cfg, mcp_workspace_id=str(workspace))
                 with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
                     futures = [
                         pool.submit(
                             attempt,
                             client,
                             anthropic_client,
-                            cfg,
+                            rep_cfg,
                             t,
                             s,
                             rep,
@@ -292,8 +336,12 @@ def run_evals(client, args) -> int:
     baseline = None
     if args.baseline and Path(args.baseline).exists() and args.surface != "api":
         baseline = json.loads(Path(args.baseline).read_text())
-    summary = scoring.summarize(rows, total_tasks=len(TASKS), baseline=baseline)
-    report = scoring.markdown(summary, common, rows)
+    summary = scoring.summarize(
+        rows, total_tasks=len(TASK_SETS[args.task_set]), baseline=baseline
+    )
+    # The launch criteria are defined for the core set only.
+    launch = args.task_set == "core"
+    report = scoring.markdown(summary, common, rows, launch=launch)
     (out_dir / "attempts.json").write_text(json.dumps(rows, indent=1, default=str))
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1))
     (out_dir / "summary.md").write_text(report)
@@ -304,7 +352,11 @@ def run_evals(client, args) -> int:
             f.write(report)
     print(report)
     print(f"Results: {out_dir}")
-    if args.enforce and not all(s["launch"]["met"] for s in summary.values()):
+    if (
+        args.enforce
+        and launch
+        and not all(s["launch"]["met"] for s in summary.values())
+    ):
         return 1
     return 0
 

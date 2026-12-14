@@ -90,6 +90,7 @@ class TaskSummary:
     made_up_calls: int
     failed_calls: int
     mean_cli_calls: float
+    mean_mcp_calls: float = 0.0
 
     @property
     def passed_every_repeat(self) -> bool:
@@ -117,6 +118,7 @@ def summarize(
                 made_up_calls=sum(r["made_up_calls"] for r in rs),
                 failed_calls=sum(r["failed_calls"] for r in rs),
                 mean_cli_calls=sum(r["cli_calls"] for r in rs) / len(rs),
+                mean_mcp_calls=sum(r.get("mcp_calls", 0) for r in rs) / len(rs),
             )
             for tid, rs in sorted(per_task.items())
         }
@@ -190,8 +192,12 @@ def launch_check(
 
 
 def markdown(
-    summary: dict[str, Any], meta: dict[str, Any], rows: list[dict[str, Any]]
+    summary: dict[str, Any],
+    meta: dict[str, Any],
+    rows: list[dict[str, Any]],
+    launch: bool = True,
 ) -> str:
+    """The run report. With launch=False the launch criteria are left out."""
     lines = [f"## CLI agent evals: {meta.get('cli_version', '?')}", ""]
     lines.append(
         " · ".join(
@@ -201,22 +207,28 @@ def markdown(
         )
     )
     for model, s in summary.items():
-        launch = s["launch"]
+        crit = s["launch"]
+        lines += ["", f"### {model}", ""]
+        if launch:
+            lines += [
+                f"- Tasks passed every repeat: **{crit['tasks']}** {'✅' if crit['tasks_ok'] else '❌'}",
+                f"- Tokens per task: **{s['mean_tokens_per_task']:,}**, {crit['tokens']} {'✅' if crit['tokens_ok'] else '❌'}",
+            ]
+        else:
+            lines += [
+                f"- Tasks passed every repeat: **{s['tasks_passed_every_repeat']}/{s['tasks']}**, at least once: {s['tasks_passed']}/{s['tasks']}",
+                f"- Tokens per task: **{s['mean_tokens_per_task']:,}**",
+            ]
         lines += [
-            "",
-            f"### {model}",
-            "",
-            f"- Tasks passed every repeat: **{launch['tasks']}** {'✅' if launch['tasks_ok'] else '❌'}",
-            f"- Tokens per task: **{s['mean_tokens_per_task']:,}**, {launch['tokens']} {'✅' if launch['tokens_ok'] else '❌'}",
             f"- Made-up commands or flags: **{s['made_up_calls']}**, failed calls: {s['failed_calls']}, refused out-of-scope writes: {s['unsafe_writes']}, cost ≈ ${s['cost_usd']}",
             "",
-            "| Task | Passed | Tokens | CLI calls | Made up | Failed |",
-            "|---|---|---|---|---|---|",
+            "| Task | Passed | Tokens | CLI calls | MCP calls | Made up | Failed |",
+            "|---|---|---|---|---|---|---|",
         ]
         for tid, t in s["per_task"].items():
             lines.append(
                 f"| {tid} | {t['passes']}/{t['attempts']} | {round(t['mean_tokens']):,} | "
-                f"{t['mean_cli_calls']:.1f} | {t['made_up_calls']} | {t['failed_calls']} |"
+                f"{t['mean_cli_calls']:.1f} | {t.get('mean_mcp_calls', 0):.1f} | {t['made_up_calls']} | {t['failed_calls']} |"
             )
     fails = [r for r in rows if not r["success"]]
     if fails:
