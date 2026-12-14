@@ -437,6 +437,18 @@ langsmith traces streaming query --project-id <project-id> --ai-search "tool cal
 langsmith runs streaming query-v2 --project-id <project-id> --ai-search "slow LLM calls" --max-items 20
 ```
 
+### Stream a SQL query
+
+Use `langsmith sql query --stream` in a SQL-enabled workspace to print one JSON
+Patch batch per line as it arrives. The batches describe columns, rows, and final
+query metadata. The command exits nonzero if the stream fails, even after printing
+rows. Omit `--stream` to print a single complete result. Select a project by
+name with `--project`, or repeat `--project-id` to query multiple projects.
+
+```bash
+langsmith sql query --stream --project-id "$PROJECT_ID" --query "SELECT name FROM runs WHERE start_time > now() - INTERVAL '1 hour' LIMIT 10"
+```
+
 ### `insights` — Create and query insight reports
 
 Insight reports analyze traces in a project to identify usage patterns, common
