@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.8.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.3...v0.8.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go
+
+### Features
+
+* add cursor-paginated workspaces listing ([df53513](https://github.com/langchain-ai/langsmith-cli/commit/df535139f04e058a56b4be26df4278647ff5c3a4))
+* **annotation-queues:** expose previous_cursor on items.list pages ([a30147d](https://github.com/langchain-ai/langsmith-cli/commit/a30147d8d95ab3a99687296b3cdc4c4e73b0f0f3))
+* **annotation-queues:** items.list returns ItemsBidirectionalCursorGetPagination instead of ItemsCursorGetPagination in Python, TypeScript and Go ([a30147d](https://github.com/langchain-ai/langsmith-cli/commit/a30147d8d95ab3a99687296b3cdc4c4e73b0f0f3))
+* **cli:** add --dry-run to every delete command ([8d6a4d6](https://github.com/langchain-ai/langsmith-cli/commit/8d6a4d691724dbfada261ef7e730c8e179823afc))
+* **cli:** add workspace-secrets commands ([d77ef83](https://github.com/langchain-ai/langsmith-cli/commit/d77ef83d0d31f35e549817c46a94c604cf3f8371))
+* **cli:** expose project end users in the SDKs, CLI and MCP catalog ([71b1743](https://github.com/langchain-ai/langsmith-cli/commit/71b174352cff709d2750df23b7a517141e4d0c32))
+* **cli:** expose prompt repos and commits in the CLI and MCP catalog ([71b1743](https://github.com/langchain-ai/langsmith-cli/commit/71b174352cff709d2750df23b7a517141e4d0c32))
+* **cli:** re-implement the mda CLI as `langsmith mda` ([a4646bd](https://github.com/langchain-ai/langsmith-cli/commit/a4646bd6c96d1f0f71960cfe9035375fa3c62964))
+* **cli:** stream SQL query results as they arrive ([642348e](https://github.com/langchain-ai/langsmith-cli/commit/642348e92d5973a9b0a0fd7acb5e2a69b5d35c3b))
+* **evaluators:** create raven-1 trajectory model evaluators in one API call ([3892de6](https://github.com/langchain-ai/langsmith-cli/commit/3892de62dee3a874cffd78703848b862245d836e))
+* **fleet:** publish agent and thread operations and generate them in the SDKs ([d29a1dc](https://github.com/langchain-ai/langsmith-cli/commit/d29a1dc96ed96c2dad6c864d9de0a705e007ffb0))
+* record which rule added each annotation queue item ([019dc80](https://github.com/langchain-ai/langsmith-cli/commit/019dc808813cf964d63c0f3cc82c835f0f257c4c))
+* **run-rules:** turn off rules whose saved filter SmithDB rejects [closes LSO-5316] ([21927ba](https://github.com/langchain-ai/langsmith-cli/commit/21927ba142e92fead2eec19964c9ec7d4a9bd449))
+* **smithdb:** support PostgreSQL extended queries in the gateway ([2471849](https://github.com/langchain-ai/langsmith-cli/commit/247184939b51b157ac8b01bf50a781942d1a5272))
+
+
+### Bug Fixes
+
+* **cli:** keep API nulls in explorer rows loaded after the first page ([c581f88](https://github.com/langchain-ai/langsmith-cli/commit/c581f8889226a10daa6c6881f95195f55dc5c644))
+* **cli:** pass value flags to hasHelpFlag in escapeGeneratedPathArgs ([71b1743](https://github.com/langchain-ai/langsmith-cli/commit/71b174352cff709d2750df23b7a517141e4d0c32))
+* **cli:** retry v2 queries with a shorter window when the server rejects it as too long ([60eb515](https://github.com/langchain-ai/langsmith-cli/commit/60eb5153573d463f8249e796a10a33448e1564fb))
+* **cli:** write --output files in any format and page past server limit caps ([60eb515](https://github.com/langchain-ai/langsmith-cli/commit/60eb5153573d463f8249e796a10a33448e1564fb))
+
+
+### Refactors
+
+* **go:** apply Go 1.27 go fix modernizers to infra-owned and soft-owned code ([a0d949b](https://github.com/langchain-ai/langsmith-cli/commit/a0d949b0985136481914e201870243e368c67677))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 36fcc53f3301 ([77859f9](https://github.com/langchain-ai/langsmith-cli/commit/77859f94d68f8c4352c814face28d23a35c7483a))
+* **deps:** build against langsmith-go 678f50d16d11 ([83a3e6f](https://github.com/langchain-ai/langsmith-cli/commit/83a3e6ffadefe25ef7f2a845e41683feb482bf08))
+* **deps:** build against langsmith-go 69c99b12ece0 ([7c7905c](https://github.com/langchain-ai/langsmith-cli/commit/7c7905c9bcaf36b89cc0e29c031118c5a07083f5))
+* upgrade Go to 1.27.5 everywhere ([de87def](https://github.com/langchain-ai/langsmith-cli/commit/de87def78241922b7af2edb073f02576295d6532))
+
 ## [0.7.3](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.2...v0.7.3) (2026-12-11)
 
 
