@@ -325,6 +325,8 @@ langsmith --format=json project list
 langsmith projects delete --project-id 519bb9dd-079b-4488-8610-e330951ea3e4
 ```
 
+`projects delete` prints `"status": "deleting"` while the project and its traces are removed in the background. From 1.0.0 it removes the project before returning and prints `"status": "deleted"`; treat both values as success.
+
 ### `trace` — Query and export traces
 
 A trace is a tree of runs representing one end-to-end invocation of your application.
