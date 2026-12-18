@@ -703,6 +703,28 @@ The connector authenticates with an API key (`LANGSMITH_API_KEY` or a profile wi
 
 For a long-running deployment, `langsmith connector run` takes the same settings from environment variables (`LANGSMITH_CONNECTION_ID`, `LANGSMITH_CONNECTOR_TARGETS`, `LANGSMITH_CONNECTOR_RELAY_MODE`, `LANGSMITH_API_KEY` or `LANGSMITH_API_KEY_FILE`, and the rest listed in `langsmith connector run --help`) or a YAML file, and logs JSON. The `langchain/langsmith-connector` container image runs it.
 
+### `agent-server` — Build, run and deploy Agent Servers (experimental)
+
+The LangGraph CLI's commands, for a project with a `langgraph.json`. They read the same file and take the same options as `langgraph`.
+
+```bash
+langsmith agent-server new my-app --template new-langgraph-project-python
+langsmith agent-server validate
+langsmith agent-server dev                     # run the server locally with hot reload
+langsmith agent-server dockerfile Dockerfile   # write the Dockerfile
+langsmith agent-server build -t my-agent       # build the image with Docker
+
+langsmith agent-server deploy --name my-agent  # build and deploy to LangSmith
+langsmith agent-server deploy list
+langsmith agent-server deploy logs --name my-agent --follow
+langsmith agent-server deploy revisions list <agent-server-id>
+langsmith agent-server deploy delete <agent-server-id> --yes
+```
+
+Every command signs in the way the rest of the CLI does: `--api-key` or `LANGSMITH_API_KEY` when given, else the profile from `langsmith auth login`. None asks for an API key or writes one to a file. `dev` hands the server the profile, not its token, so the LangSmith SDK inside it signs in on its own. A project `.env` that points `LANGSMITH_ENDPOINT` at another installation must bring that installation's `LANGSMITH_API_KEY`. A workspace that deploys through its own data plane needs an API key for now.
+
+`langgraph up` is not included.
+
 ### `self-update` — Update langsmith to the latest version
 
 ```bash
