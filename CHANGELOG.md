@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.9.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.8.0...v0.9.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** escape Go SDK path params and drop the CLI's end-user ID escaping
+
+### Features
+
+* **annotation-queues:** delete queue items by run ID ([9e36e93](https://github.com/langchain-ai/langsmith-cli/commit/9e36e934cf2dc7318676c5290f05d63ae14a5e8a))
+* **annotation-queues:** expose queue reviewers in the SDKs, CLI and MCP ([b939921](https://github.com/langchain-ai/langsmith-cli/commit/b939921bfbb4f4ed1831c7bfdf2a1b592c835c2d))
+* **cli:** add agent-server, the LangGraph CLI ported to Go (experimental) ([41e2081](https://github.com/langchain-ai/langsmith-cli/commit/41e2081f2e74f8db75a91c1919d985ab4e8b7706))
+* **cli:** add projects update-v2 and deprecate projects update ([c77ba6c](https://github.com/langchain-ai/langsmith-cli/commit/c77ba6ce85b90df8e8a8b9e6cac40fe8777d39a3))
+* **cli:** expose audit logs in the SDKs, CLI and MCP catalog ([e4cf1f9](https://github.com/langchain-ai/langsmith-cli/commit/e4cf1f952187a3d0e366e7f7cf8adc4a1f9185fe))
+* **cli:** expose dataset versions in the SDKs, CLI and MCP catalog ([6e7b7eb](https://github.com/langchain-ai/langsmith-cli/commit/6e7b7eb242b49f72e723123df4787a19e9cb2fd0))
+* **cli:** expose run rule create as evaluators create-rule ([5f972c9](https://github.com/langchain-ai/langsmith-cli/commit/5f972c92485a58f4a0791a72369cbb00f68f5471))
+* **cli:** expose the runs users query in the SDKs, CLI and MCP catalog ([fbfe0a2](https://github.com/langchain-ai/langsmith-cli/commit/fbfe0a25e5be8b697e7d91652136897606b82e30))
+* **cli:** read projects and experiments from GET /api/v2/sessions ([763fd43](https://github.com/langchain-ai/langsmith-cli/commit/763fd4322f839285458cd0cebe6420a29fd43fa9))
+* **cli:** warn on projects delete output change and deprecated datasets splits create ([b9b5b16](https://github.com/langchain-ai/langsmith-cli/commit/b9b5b16c795e0b239697861bb8662ae8eceb26cb))
+* **deprecation:** require a migration guide link on every new deprecation ([cd8b195](https://github.com/langchain-ai/langsmith-cli/commit/cd8b19599855d878b4c28c4a13bf126123db5ac8))
+* **mda:** deploy records, subscribes and keeps only the GitHub orgs a channel names ([c1774a0](https://github.com/langchain-ai/langsmith-cli/commit/c1774a09538a46bb501e9f2a6af8fd30b29fe56b))
+* **mda:** standardize the coding-agent prompt for managed agents ([c96abe4](https://github.com/langchain-ai/langsmith-cli/commit/c96abe4dd6c9ed3a31c0b6fe529e7be984f3460d))
+* **sandboxes:** 7-day sandbox memory lifetime, enforced per workspace by flag, warn-only by default ([cc9c247](https://github.com/langchain-ai/langsmith-cli/commit/cc9c247bf64f1eeef6d21e1091cfbcd078a337d2))
+
+
+### Bug Fixes
+
+* **cli:** accept --output on generated commands ([2f3bb5d](https://github.com/langchain-ai/langsmith-cli/commit/2f3bb5dea50b41dbedc3b55db96e3cf56843bd3d))
+* **cli:** page list commands when --limit exceeds the server page cap ([61e5af2](https://github.com/langchain-ai/langsmith-cli/commit/61e5af2fa293a35e5f254ca54ada4f3e97a602ab))
+* **mda:** ask Agent Auth for GitHub repositories only when the channel names some ([b0135c6](https://github.com/langchain-ai/langsmith-cli/commit/b0135c62e034e6aacd5c4ad9fb4da89a587b5233))
+* **mda:** give the GitHub App report more time than other Agent Auth requests ([0c7a97a](https://github.com/langchain-ai/langsmith-cli/commit/0c7a97aecc4c1d7fa9127a067087f2f51d5a589f))
+* **mda:** on the Channel Service, record and subscribe only MDA_GITHUB_APP_INSTALLATION_ID's GitHub installation when it's set ([4994608](https://github.com/langchain-ai/langsmith-cli/commit/4994608e82ab5ca4694ae3ff34e108046430fac5))
+* **sdk:** accept 204 and empty bodies on Go SDK methods that expect a result ([3f940b8](https://github.com/langchain-ai/langsmith-cli/commit/3f940b8a6582d37804c6a7ac2fdff6834661d936))
+* **sdk:** escape Go SDK path params and drop the CLI's end-user ID escaping ([6e7b7eb](https://github.com/langchain-ai/langsmith-cli/commit/6e7b7eb242b49f72e723123df4787a19e9cb2fd0))
+
+
+### Documentation
+
+* use v2 filters in query API references ([f673e5f](https://github.com/langchain-ai/langsmith-cli/commit/f673e5f9a2c4a690476dd54d959ea3fc2567bef0))
+
+
+### Build System
+
+* **deps:** build against langsmith-go c4637fdf36f0 ([d36f1ef](https://github.com/langchain-ai/langsmith-cli/commit/d36f1efafdb67d3288b033e4c8029f2551287f07))
+* **deps:** build against langsmith-go e51b14225342 ([463c27b](https://github.com/langchain-ai/langsmith-cli/commit/463c27bd6706c251f7ceec8a67cec281f63ff594))
+
 ## [0.8.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.7.3...v0.8.0) (2026-12-16)
 
 
