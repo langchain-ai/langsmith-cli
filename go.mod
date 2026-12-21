@@ -2,7 +2,7 @@ module github.com/langchain-ai/langsmith-cli
 
 go 1.27.5
 
-require github.com/langchain-ai/langsmith-go v0.36.1-0.20261220104803-dd653cd590b7
+require github.com/langchain-ai/langsmith-go v0.36.1-0.20261221170944-a039d9cbc5b3
 
 require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
