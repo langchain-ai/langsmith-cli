@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.1](https://github.com/langchain-ai/langsmith-cli/compare/v0.9.0...v0.9.1) (2026-12-24)
+
+
+### Features
+
+* **cli:** list and call Tool Gateway MCP tools with `langsmith tools` ([e0f805a](https://github.com/langchain-ai/langsmith-cli/commit/e0f805a58319fb2a0af7d6820a746be61d55cf86))
+* **mda:** preserve Agent Server thread retention settings ([0ec0794](https://github.com/langchain-ai/langsmith-cli/commit/0ec07944b6131c23c9640011d68574e7197d9132))
+* **tracing:** expose custom views in the CLI ([a1662e8](https://github.com/langchain-ai/langsmith-cli/commit/a1662e82f31f649ad13c7a6756d6d56c04790df9))
+
+
+### Bug Fixes
+
+* **cli:** look up run projects for examples create --from-run instead of reading v1 ([43e9c5a](https://github.com/langchain-ai/langsmith-cli/commit/43e9c5a06de29fdc730c627ecee3dc955344baf7))
+* **mda:** sync Go CLI dependency minimums with the Rust crate ([ee19f8c](https://github.com/langchain-ai/langsmith-cli/commit/ee19f8cf5b39f36d7d8a8e293f13d97417257549))
+
+
+### Build System
+
+* **deps:** build against langsmith-go 2e84004eed82 ([3092952](https://github.com/langchain-ai/langsmith-cli/commit/30929529a8bb100142d7d41dda9cb92cde00a7fc))
+
 ## [0.9.0](https://github.com/langchain-ai/langsmith-cli/compare/v0.8.0...v0.9.0) (2026-12-21)
 
 
