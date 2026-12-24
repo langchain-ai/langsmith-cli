@@ -180,6 +180,44 @@ langsmith --profile eu gateway wrap codex             # another logged-in profil
 langsmith gateway wrap python agent.py
 ```
 
+## Tool Gateway
+
+The `tools` commands (experimental) list and call the MCP tools your workspace
+has in LangSmith Tool Gateway: built-in integrations such as Linear, Slack and
+GitHub, and the MCP servers your workspace added. They need no MCP client and no
+per-server setup. LangSmith stores each server's credentials and applies your
+workspace's policies, and calls run as you, so log in with
+`langsmith auth login` or use a personal API key.
+
+```bash
+langsmith tools list                       # servers you can use, and which are connected
+langsmith tools list linear                # one server's tools and their arguments
+langsmith tools list linear.create_issue   # one tool in full
+langsmith tools search "create a calendar event"   # find a tool by task
+langsmith tools connect linear             # connect your account in the browser
+```
+
+Call a tool with `name=value` arguments. Each value is read as the type the
+tool's schema gives it, so objects and arrays are JSON; repeat a name to build an
+array, and use `name=@file` to read a value from a file. `--args` takes every
+argument as one JSON object, `@file`, or `-` for stdin.
+
+```bash
+langsmith tools call linear.list_issues assignee=me limit=5
+langsmith tools call linear.create_comment issueId=LS-1 body=@comment.md
+langsmith tools call linear.list_issues --args '{"assignee": "me"}' --data --jq keys
+```
+
+The result's text goes to stdout; `--format json` prints the whole MCP result, and
+`--data` only what it holds: its structured content, or its text parsed as JSON.
+`--save-images <dir>` writes returned images to files.
+The command exits non-zero when the tool reports an error, and prints a link when
+you still need to connect your account. A server is named by the Server column of
+`tools list`, or by its name or ID.
+
+If a policy requires approval, `tools call` asks you in the terminal. For a server
+that can't carry the question, use the tool's name from `tools search`.
+
 ## Quick Start
 
 ```bash
