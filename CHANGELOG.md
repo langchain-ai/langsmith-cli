@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/langchain-ai/langsmith-cli/compare/v0.9.1...v0.9.2) (2026-12-25)
+
+
+### Features
+
+* **azure:** add the PROD and DEV tier to Azure data planes ([5d6bf38](https://github.com/langchain-ai/langsmith-cli/commit/5d6bf383c555d1ac87408b710980c4d9463116ce))
+
 ## [0.9.1](https://github.com/langchain-ai/langsmith-cli/compare/v0.9.0...v0.9.1) (2026-12-24)
 
 
