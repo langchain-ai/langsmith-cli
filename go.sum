@@ -72,8 +72,8 @@ github.com/itchyny/timefmt-go v0.1.9 h1:J4j1qMqZbg5jycwT6zIKfRgZ9aqqMxqanaI6Rr9E
 github.com/itchyny/timefmt-go v0.1.9/go.mod h1:5E46Q+zj7vbTgWY8o5YkMeYb4I6GeWLFnetPy5oBrAI=
 github.com/klauspost/compress v1.21.0 h1:sGk6j2IOVftytfzKQhHFlCqk29knNsn5S4tp4k0vNGw=
 github.com/klauspost/compress v1.21.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
-github.com/langchain-ai/langsmith-go v0.36.1-0.20261231184257-b4a8b15a0365 h1:gNrBK3QyzyRobnEF91tfPAsJ/dEvoWXAATl0xmZKXTo=
-github.com/langchain-ai/langsmith-go v0.36.1-0.20261231184257-b4a8b15a0365/go.mod h1:IZGI5W3Aznuosw/35c1XNh1EkaZkgj5026qWoqKGg28=
+github.com/langchain-ai/langsmith-go v0.36.1-0.20261231210107-799679d16e72 h1:QK/S0U/ytrt4/Rx7UAift5I6ihqbS0Ko30PiDy+fdE4=
+github.com/langchain-ai/langsmith-go v0.36.1-0.20261231210107-799679d16e72/go.mod h1:IZGI5W3Aznuosw/35c1XNh1EkaZkgj5026qWoqKGg28=
 github.com/lucasb-eyer/go-colorful v1.3.0 h1:2/yBRLdWBZKrf7gB40FoiKfAWYQ0lqNcbuQwVHXptag=
 github.com/lucasb-eyer/go-colorful v1.3.0/go.mod h1:R4dSotOR9KMtayYi1e77YzuveK+i7ruzyGqttikkLy0=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=
