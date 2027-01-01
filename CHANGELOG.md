@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.9.2](https://github.com/langchain-ai/langsmith-cli/compare/v0.9.1...v0.9.2) (2027-01-01)
+
+
+### Features
+
+* **auth,channels,sandboxdeployments,mda:** keyless runtime service accounts via proxy callback, self-thread access, and sandbox Slack unblock ([d44018e](https://github.com/langchain-ai/langsmith-cli/commit/d44018e6fa6524d82ac888b09805b070b1b477b7))
+* **azure:** add the PROD and DEV tier to Azure data planes ([5d6bf38](https://github.com/langchain-ai/langsmith-cli/commit/5d6bf383c555d1ac87408b710980c4d9463116ce))
+* **connector:** add an allow-only relay policy ([070b191](https://github.com/langchain-ai/langsmith-cli/commit/070b19188c7075d98b710df4a153463a07ba424e))
+* **sandbox-deployments:** share one sandbox per environment and run task tools on the platform ([c3c5c3d](https://github.com/langchain-ai/langsmith-cli/commit/c3c5c3d9cc1cd76fee871e15f71527fc16ce9e10))
+* **sandboxdeployments:** cut over poorwill public API to thread events, dotted SSE, flat metadata, and RFC 7807 errors ([11cb5d3](https://github.com/langchain-ai/langsmith-cli/commit/11cb5d3ea77cd1d197c455a9f4944e64e1180286))
+
+
+### Bug Fixes
+
+* **cli:** do not expand shell env vars when reading LangSmith credentials from .env ([9247fba](https://github.com/langchain-ai/langsmith-cli/commit/9247fba45634aaf9b5702cd16080a502044bf7c0))
+* **feedback:** keep presigned feedback tokens working after the run leaves Redis ([e3b126d](https://github.com/langchain-ai/langsmith-cli/commit/e3b126d8a8e476fd626d7a28504ac6bff87d2f93))
+* **gateway:** block workspace secrets sent outside their allowed hosts by default ([83146d5](https://github.com/langchain-ai/langsmith-cli/commit/83146d5e0f3149f05f2149f439250d8e43ffd8be))
+* **mda:** raise deepagents and langchain-openai floors for gateway prompt caching ([dfa3f9f](https://github.com/langchain-ai/langsmith-cli/commit/dfa3f9f9a50c5730185cbc7d79d648ababfd31ac))
+
+
+### Chores
+
+* **deps:** bump the minor-and-patch group across 2 directories with 9 updates ([add2b6f](https://github.com/langchain-ai/langsmith-cli/commit/add2b6fba00daf8e24eaa9f7c3e8f55c8a2c94cf))
+
+
+### Build System
+
+* **deps:** build against langsmith-go a54945f0a8a0 ([14d6436](https://github.com/langchain-ai/langsmith-cli/commit/14d6436ee356792fc0c6606d04b571b0ae3e01fc))
+
 ## [0.9.1](https://github.com/langchain-ai/langsmith-cli/compare/v0.9.0...v0.9.1) (2026-12-24)
 
 
